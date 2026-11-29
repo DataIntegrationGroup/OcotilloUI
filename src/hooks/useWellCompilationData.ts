@@ -1,6 +1,7 @@
-import { useMemo } from 'react'
 import { useDataProvider } from '@refinedev/core'
 import { useQuery } from '@tanstack/react-query'
+import { useMemo } from 'react'
+import type { WaterLevelObservationRow } from '@/components/card/RecentWaterLevelObservations'
 import type {
   IFieldEvent,
   IObservation,
@@ -8,7 +9,6 @@ import type {
   IWellDetails,
 } from '@/interfaces/ocotillo'
 import type { IHydrographDatasource } from '@/interfaces/st2'
-import type { WaterLevelObservationRow } from '@/components/card/RecentWaterLevelObservations'
 import { buildHydrographDatasource } from '@/pages/ocotillo/thing/hydrographDatasource'
 import { useWellDetails } from './useWellDetails'
 
@@ -34,7 +34,10 @@ import { useWellDetails } from './useWellDetails'
 export const FCN_HISTORY_FIELD_EVENT_LIMIT = 25
 
 /** Observation-shaped row the sheet prints (one per field-event observation). */
-export type CompilationRow = Partial<WaterLevelObservationRow>
+export type CompilationRow = Partial<WaterLevelObservationRow> & {
+  /** The sample's contact (who took the reading): page-2 staff email/mobile. */
+  water_level_staff_contact?: unknown
+}
 
 type StatusSource = {
   groundwater_level_reason?: string | null
@@ -88,6 +91,7 @@ export const buildCompilationRows = (
                   water_level_status:
                     observation.groundwater_level_reason ?? undefined,
                   water_level_measuring_staff: sample.contact?.name ?? undefined,
+                  water_level_staff_contact: sample.contact ?? undefined,
                   water_level_notes:
                     sample.notes ?? activity.notes ?? event?.notes ?? undefined,
                   water_level_data_quality:

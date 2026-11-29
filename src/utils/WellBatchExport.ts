@@ -44,10 +44,17 @@ export const buildWellLookup = (wells: IWell[]) => {
   return lookup
 }
 
-export const buildBatchFilename = () => {
-  const date = new Date().toISOString().slice(0, 10)
-  return `FieldSheets_Batch_${date}`
-}
+/**
+ * YYYY-MM-DD in the user's local time zone. `toISOString()` is UTC, so an
+ * evening export was named with tomorrow's date while the sheet printed today.
+ */
+export const localDateStamp = (date: Date = new Date()) =>
+  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(
+    date.getDate()
+  ).padStart(2, '0')}`
+
+export const buildBatchFilename = (date: Date = new Date()) =>
+  `FieldSheets_Batch_${localDateStamp(date)}`
 
 export const sanitizeFilenamePart = (value: string) =>
   value
@@ -56,4 +63,4 @@ export const sanitizeFilenamePart = (value: string) =>
     .replace(/^_+|_+$/g, '')
 
 export const safeFilenamePrefix = (value: string) =>
-  sanitizeFilenamePart(value) || 'FieldSheets_Batch'
+  sanitizeFilenamePart(value) || buildBatchFilename()

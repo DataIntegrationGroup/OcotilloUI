@@ -5,6 +5,7 @@
  * against a 612 x 792 page, so the numbers map 1:1 to the mockup's CSS px.
  */
 import { Font, StyleSheet } from '@react-pdf/renderer'
+import { PDF_FONT, PDF_FONT_BOLD, PDF_FONT_HEADING_BOLD } from '../fonts'
 
 // Never hyphenate: the built-in callback splits words, and the sheet's ruled
 // fields have no room for broken labels.
@@ -31,8 +32,13 @@ export const FCN_TOKENS = {
   paper: '#ffffff', // --paper
 } as const
 
-export const FONT = 'Helvetica'
-export const FONT_BOLD = 'Helvetica-Bold'
+// Embedded fonts (../fonts.ts). Bold is a weight on the same family, so it is
+// spread as `{ fontFamily, fontWeight: 700 }` — a family name alone would make
+// react-pdf synthesise a face instead of selecting the 700 one.
+export const FONT = PDF_FONT
+export const FONT_BOLD = PDF_FONT_BOLD
+/** Sheet titles and the chart heading (mockup --font-heading: Outfit). */
+export const FONT_HEADING_BOLD = PDF_FONT_HEADING_BOLD
 
 // Page geometry (pt)
 export const PAGE_MARGIN = 28
@@ -69,7 +75,7 @@ export const fcnStyles = StyleSheet.create({
 
   // ---- shared label/value ---------------------------------------------------
   kv: { flexDirection: 'row', minHeight: 11 },
-  k: { fontFamily: FONT_BOLD, marginRight: 3 },
+  k: { ...FONT_BOLD, marginRight: 3 },
   v: { flex: 1 },
 
   // ---- .hdr1 ----------------------------------------------------------------
@@ -81,7 +87,7 @@ export const fcnStyles = StyleSheet.create({
     borderBottomColor: FCN_TOKENS.ink,
     paddingBottom: 3,
   },
-  hdr1Title: { fontFamily: FONT_BOLD, fontSize: 15, letterSpacing: -0.15, lineHeight: 1.1 },
+  hdr1Title: { ...FONT_HEADING_BOLD, fontSize: 15, letterSpacing: -0.15, lineHeight: 1.1 },
   hdr1Date: { fontSize: BODY, color: FCN_TOKENS.muted, paddingBottom: 1.5 },
 
   // ---- .top / .fn-main / .photos --------------------------------------------
@@ -122,7 +128,7 @@ export const fcnStyles = StyleSheet.create({
   card: { flex: 1, flexDirection: 'column', gap: 1 },
   cardGap: { marginRight: 8 },
   cardHead: {
-    fontFamily: FONT_BOLD,
+    ...FONT_BOLD,
     fontSize: 7,
     letterSpacing: 0.56,
     textTransform: 'uppercase',
@@ -133,7 +139,7 @@ export const fcnStyles = StyleSheet.create({
   ruledField: { flexDirection: 'row', alignItems: 'flex-start' },
   ruledLabel: {
     width: RULED_LABEL_WIDTH,
-    fontFamily: FONT_BOLD,
+    ...FONT_BOLD,
     fontSize: BODY,
     lineHeight: RULE_PITCH / BODY,
   },
@@ -162,7 +168,7 @@ export const fcnStyles = StyleSheet.create({
   photoImage: { width: 104, height: 78, objectFit: 'cover' },
   capCol: { width: 104, flexDirection: 'column' },
   cap: { fontSize: 7, lineHeight: 1.3, color: FCN_TOKENS.muted },
-  capName: { fontFamily: FONT_BOLD, fontSize: 7, lineHeight: 1.3, color: FCN_TOKENS.ink },
+  capName: { ...FONT_BOLD, fontSize: 7, lineHeight: 1.3, color: FCN_TOKENS.ink },
   stackcap: { fontSize: 7, color: FCN_TOKENS.muted, marginTop: 1 },
 
   // ---- .sect / .band / .tbl -------------------------------------------------
@@ -170,7 +176,7 @@ export const fcnStyles = StyleSheet.create({
   band: {
     backgroundColor: FCN_TOKENS.band,
     color: FCN_TOKENS.onband,
-    fontFamily: FONT_BOLD,
+    ...FONT_BOLD,
     fontSize: 8,
     letterSpacing: 0.96,
     textTransform: 'uppercase',
@@ -210,7 +216,7 @@ export const fcnStyles = StyleSheet.create({
   thEnd: { borderRightColor: FCN_TOKENS.rule },
   thText: {
     color: FCN_TOKENS.onband,
-    fontFamily: FONT_BOLD,
+    ...FONT_BOLD,
     fontSize: TH,
     lineHeight: 1.2,
     letterSpacing: 0.42,
@@ -236,7 +242,7 @@ export const fcnStyles = StyleSheet.create({
     borderRightWidth: 0.5,
     borderRightColor: FCN_TOKENS.rule,
   },
-  sitenotesKText: { fontFamily: FONT_BOLD, fontSize: BODY },
+  sitenotesKText: { ...FONT_BOLD, fontSize: BODY },
   sitenotesV: {
     flex: 1,
     minHeight: 26,
@@ -259,11 +265,34 @@ export const fcnStyles = StyleSheet.create({
     paddingBottom: 16,
   },
   nmItem: { marginBottom: 3.5 },
-  prev: { fontFamily: FONT_BOLD, fontSize: BODY, textAlign: 'right', minHeight: 10.6 },
+  // Mockup `.nm > .band`: flex row, space-between, baseline; `.band-prev` is
+  // 8 pt on-band text, no tracking, no uppercase.
+  nmBand: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-end',
+    backgroundColor: FCN_TOKENS.band,
+    paddingVertical: 2.5,
+    paddingHorizontal: 5,
+  },
+  nmBandTitle: {
+    color: FCN_TOKENS.onband,
+    ...FONT_BOLD,
+    fontSize: 8,
+    letterSpacing: 0.96,
+    textTransform: 'uppercase',
+  },
+  nmBandPrev: {
+    color: FCN_TOKENS.onband,
+    ...FONT_BOLD,
+    fontSize: 8,
+    textAlign: 'right',
+    marginLeft: 8,
+  },
   wrow: { flexDirection: 'row' },
   wcell: { flex: 1, flexDirection: 'column' },
   wcellGap: { marginRight: 8 },
-  wLabel: { fontFamily: FONT_BOLD, fontSize: CELL, marginBottom: 1.5 },
+  wLabel: { ...FONT_BOLD, fontSize: CELL, marginBottom: 1.5 },
   // Mockup `.wbox`: no fill, no box — a bottom rule only. Aligned to the
   // mockup's `.line` height (12pt); both plain and "tall" variants now use it.
   wbox: {
@@ -274,12 +303,14 @@ export const fcnStyles = StyleSheet.create({
   wboxTall: { height: 12, borderBottomWidth: 0.5, borderBottomColor: FCN_TOKENS.rule },
   // Mockup `.wf.inl`: bold label, then a 12 pt rule filling the rest of the half.
   wInlineCell: { flexGrow: 1, flexBasis: 0, flexDirection: 'row', alignItems: 'flex-end', height: 10 },
-  wInlineLabel: { fontFamily: FONT_BOLD, fontSize: CELL, lineHeight: 9, marginRight: 6 },
+  // react-pdf lineHeight is a multiplier: 9 pt line / 7.5 pt type.
+  wInlineLabel: { ...FONT_BOLD, fontSize: CELL, lineHeight: 9 / CELL, marginRight: 6 },
   wRule: { flexGrow: 1, flexShrink: 1, flexBasis: 0, height: 0.5, backgroundColor: FCN_TOKENS.rule },
   wInlineGap: { marginRight: 8 },
   // Mockup `.ruled-field`: 74 pt label column beside a 24 pt ruled area.
   gnField: { flexDirection: 'row', marginTop: 2 },
-  gnLabel: { width: RULED_LABEL_WIDTH, fontFamily: FONT_BOLD, fontSize: BODY, lineHeight: 12 },
+  // 12 pt line (the ruled pitch) as a multiplier of the 8.5 pt type.
+  gnLabel: { width: RULED_LABEL_WIDTH, ...FONT_BOLD, fontSize: BODY, lineHeight: RULE_PITCH / BODY },
   gnArea: { flexGrow: 1, flexBasis: 0, height: 22, flexDirection: 'column' },
   gnLine: { height: 11, borderBottomWidth: 0.5, borderBottomColor: FCN_TOKENS.rule },
 
@@ -313,7 +344,7 @@ export const fcnStyles = StyleSheet.create({
   },
   mgridRl: { backgroundColor: FCN_TOKENS.zebra },
   mgridRlCell: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-start' },
-  mgridRlText: { fontFamily: FONT_BOLD, fontSize: CELL },
+  mgridRlText: { ...FONT_BOLD, fontSize: CELL },
   mgridW: { backgroundColor: FCN_TOKENS.write },
 
   // ---- page 2: .hdr2 / .fn-info / .hydbox / .foot ---------------------------
@@ -325,7 +356,7 @@ export const fcnStyles = StyleSheet.create({
     borderBottomColor: FCN_TOKENS.accent,
   },
   hdr2Logo: { marginRight: 12 },
-  hdr2Title: { fontFamily: FONT_BOLD, fontSize: 17, lineHeight: 1.1, color: FCN_TOKENS.accent },
+  hdr2Title: { ...FONT_HEADING_BOLD, fontSize: 17, lineHeight: 1.1, color: FCN_TOKENS.accent },
   hdr2Sub: { fontSize: BODY, color: FCN_TOKENS.muted, marginTop: 2 },
 
   fnInfo: {
@@ -340,13 +371,23 @@ export const fcnStyles = StyleSheet.create({
   fnInfoRowGap: { marginBottom: 5 },
   fnInfoKv: { flex: 1, flexDirection: 'row', alignItems: 'flex-end' },
   fnInfoKvGap: { marginRight: 10 },
-  fnInfoK: { fontFamily: FONT_BOLD, fontSize: BODY, lineHeight: 1, color: FCN_TOKENS.accent, marginRight: 3 },
+  fnInfoK: { ...FONT_BOLD, fontSize: BODY, lineHeight: 1, color: FCN_TOKENS.accent, marginRight: 3 },
   fnInfoV: { fontSize: 10, lineHeight: 1 },
 
   hydbox: { borderWidth: 0.5, borderColor: FCN_TOKENS.rule, flexDirection: 'column' },
   hydTitle: {
-    fontFamily: FONT_BOLD,
+    ...FONT_HEADING_BOLD,
     fontSize: 9.5,
+    paddingTop: 5,
+    paddingHorizontal: 8,
+    paddingBottom: 2,
+  },
+  hydTitleRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' },
+  // Mockup `.hyd .cl`: 7.5 pt bold destructive, right of the chart heading.
+  hydCaption: {
+    ...FONT_BOLD,
+    fontSize: 7.5,
+    color: FCN_TOKENS.destructive,
     paddingTop: 5,
     paddingHorizontal: 8,
     paddingBottom: 2,
@@ -363,7 +404,7 @@ export const fcnStyles = StyleSheet.create({
   },
   footR1: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 6 },
   qrblk: { flexDirection: 'column' },
-  qrLead: { fontFamily: FONT_BOLD, fontSize: CELL, marginBottom: 3 },
+  qrLead: { ...FONT_BOLD, fontSize: CELL, marginBottom: 3 },
   qrImage: { width: 70, height: 70, marginBottom: 3 },
   qrPlaceholder: {
     width: 70,
@@ -376,7 +417,7 @@ export const fcnStyles = StyleSheet.create({
   },
   qrUrl: { fontSize: CELL, color: FCN_TOKENS.accent },
   ask: { flex: 1, alignItems: 'flex-end' },
-  askQ: { fontFamily: FONT_BOLD, fontSize: CELL, marginBottom: 2 },
+  askQ: { ...FONT_BOLD, fontSize: CELL, marginBottom: 2 },
   askLine: { fontSize: 7, color: FCN_TOKENS.muted, lineHeight: 1.2 },
   emails: { flexDirection: 'row', justifyContent: 'space-between' },
   emailText: { fontSize: 7, color: FCN_TOKENS.muted },

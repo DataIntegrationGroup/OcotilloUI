@@ -1,3 +1,5 @@
+import { Box, useTheme } from '@mui/material'
+import ReactECharts from 'echarts-for-react'
 import {
   CSSProperties,
   forwardRef,
@@ -5,12 +7,10 @@ import {
   useMemo,
   useRef,
 } from 'react'
-import ReactECharts from 'echarts-for-react'
 import type {
   IHydrographDatasource,
   IHydrographOptions,
 } from '@/interfaces/st2'
-import { Box, useTheme } from '@mui/material'
 import { transform } from '@/utils'
 
 export const ST2Hydrograph: React.FC<{
@@ -38,7 +38,24 @@ interface HydrographProps {
   onChartReady?: (instance: any) => void
   sx?: object
   chartStyle?: CSSProperties
+  /**
+   * Field Compilation Notes print theme (PDF page 2): no zoom slider, line
+   * with hollow markers, last point red, rotated y title, mockup tokens.
+   * Only the ECharts option changes; data and the screen path are untouched.
+   */
+  printMode?: boolean
 }
+
+/** Mockup tokens (field-notes-mockup.html `.hyd`), in canvas px at 2 px/pt. */
+const PRINT = {
+  ink: '#0f172a', // --fn-ink: axis titles
+  accent: '#0f5786', // --fn-accent: line + hollow markers
+  muted: '#64748b', // --fn-muted: tick labels
+  divider: '#e2e8f0', // gridlines
+  destructive: '#dc2626', // last reading
+  paper: '#ffffff',
+  scale: 2, // export box 1110x548 px for the 555x274 pt card
+} as const
 
 export type HydrographHandle = {
   toPngDataUrl: (opts?: {
@@ -49,7 +66,16 @@ export type HydrographHandle = {
 
 export const Hydrograph = forwardRef<HydrographHandle, HydrographProps>(
   (
-    { datasource, refresh, options, onEvents, onChartReady, sx, chartStyle },
+    {
+      datasource,
+      refresh,
+      options,
+      onEvents,
+      onChartReady,
+      sx,
+      chartStyle,
+      printMode = false,
+    },
     ref
   ) => {
     const theme = useTheme()
@@ -140,8 +166,96 @@ export const Hydrograph = forwardRef<HydrographHandle, HydrographProps>(
       }
     }, [options?.rightPaddingPercent])
 
-    const chartOption = useMemo(
-      () => ({
+    const chartOption = useMemo(() => {
+      if (printMode) {
+        const k = PRINT.scale
+        const primary = chartData.dataset[0]?.source ?? []
+        const last = primary[primary.length - 1]
+        return {
+          animation: false,
+          backgroundColor: PRINT.paper,
+          dataset: chartData.dataset,
+          series: [
+            ...chartData.series.map((series) => ({
+              ...series,
+              type: 'line',
+              showSymbol: true,
+              symbol: 'circle',
+              symbolSize: 4.4 * k,
+              lineStyle: { color: PRINT.accent, width: 1.25 * k },
+              itemStyle: {
+                color: PRINT.paper,
+                borderColor: PRINT.accent,
+                borderWidth: 1 * k,
+              },
+            })),
+            ...(last
+              ? [
+                  {
+                    type: 'scatter',
+                    name: 'Most recent',
+                    data: [last],
+                    symbol: 'circle',
+                    symbolSize: 8.4 * k,
+                    itemStyle: {
+                      color: PRINT.destructive,
+                      borderColor: PRINT.paper,
+                      borderWidth: 1.2 * k,
+                    },
+                    z: 3,
+                    clip: false,
+                  },
+                ]
+              : []),
+          ],
+          grid: { left: 46 * k, right: 16 * k, top: 14 * k, bottom: 34 * k },
+          dataZoom: [],
+          xAxis: {
+            type: 'time',
+            max: xAxisMax,
+            name: 'Year',
+            nameLocation: 'middle',
+            nameGap: 22 * k,
+            nameTextStyle: {
+              color: PRINT.ink,
+              fontSize: 7.5 * k,
+              fontWeight: 700,
+            },
+            axisLine: { lineStyle: { color: PRINT.muted, width: 0.75 * k } },
+            axisTick: { lineStyle: { color: PRINT.muted } },
+            axisLabel: { color: PRINT.muted, fontSize: 7 * k },
+            splitLine: {
+              show: true,
+              lineStyle: { color: PRINT.divider, width: 0.5 * k },
+            },
+          },
+          yAxis: {
+            inverse: options?.invertYAxis ?? true,
+            scale: true,
+            // Mockup axis title; the field sheet never sets normalization /
+            // elevation / compact, so the screen variants do not apply here.
+            name: 'Depth to water below ground surface (ft) · shallower at top',
+            nameLocation: 'middle',
+            nameRotate: 90,
+            nameGap: 32 * k,
+            nameTextStyle: {
+              color: PRINT.ink,
+              fontSize: 7.5 * k,
+              fontWeight: 700,
+            },
+            axisLine: {
+              show: true,
+              lineStyle: { color: PRINT.muted, width: 0.75 * k },
+            },
+            axisLabel: { color: PRINT.muted, fontSize: 7 * k },
+            splitLine: {
+              show: true,
+              lineStyle: { color: PRINT.divider, width: 0.5 * k },
+            },
+          },
+        }
+      }
+      return {
         animation: false,
         dataset: chartData.dataset,
         series: chartData.series,
@@ -181,9 +295,16 @@ export const Hydrograph = forwardRef<HydrographHandle, HydrographProps>(
         },
         brush: { outOfBrush: { colorAlpha: 0.25 } },
         color: ['#0277BD', '#F57C00', '#2E7D32'],
-      }),
-      [chartData, dataZoomRange, yaxisTitle, options, theme]
-    )
+      }
+    }, [
+      chartData,
+      dataZoomRange,
+      yaxisTitle,
+      options,
+      theme,
+      printMode,
+      xAxisMax,
+    ])
 
     useImperativeHandle(ref, () => ({
       toPngDataUrl: ({ pixelRatio = 3, backgroundColor } = {}) => {

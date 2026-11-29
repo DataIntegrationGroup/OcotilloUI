@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import {
+  Checklist,
+  ContentPaste,
+  DeleteOutline,
+  FactCheck,
+  FileDownload,
+  Search,
+} from '@mui/icons-material'
 import {
   Alert,
   Autocomplete,
@@ -13,47 +20,45 @@ import {
   Tooltip,
   Typography,
 } from '@mui/material'
-import {
-  Checklist,
-  ContentPaste,
-  DeleteOutline,
-  FileDownload,
-  FactCheck,
-  Search,
-} from '@mui/icons-material'
+import { pdf } from '@react-pdf/renderer'
 import { BaseRecord, useDataProvider, useNotification } from '@refinedev/core'
 import { List, useAutocomplete } from '@refinedev/mui'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { FieldCompilationNotesPdf, OcotilloDocument } from '@/components'
 import { AppBreadcrumb } from '@/components/AppBreadcrumb'
+import {
+  buildWeaverQrDataUrl,
+  buildWellMapsQrDataUrl,
+} from '@/components/pdf/chemistry/wellQrCode'
+import {
+  hydrographImageOf,
+  useHydrographPdf,
+} from '@/components/pdf/fieldCompilation/hydrographPdf'
+import { useAccessCapabilities } from '@/hooks'
+import { fetchWellCompilationData } from '@/hooks/useWellCompilationData'
 import {
   IObservation,
   IWell,
   WellBundle,
   WellChipState,
 } from '@/interfaces/ocotillo'
-import { OcotilloDocument } from '@/components'
-import { pdf } from '@react-pdf/renderer'
-import { buildWellMapsQrDataUrl } from '@/components/pdf/chemistry/wellQrCode'
 import {
-  type DeploymentLike,
-  type SensorLike,
   buildBatchFilename,
+  buildPdfFilename,
   buildSensorDeploymentRows,
   buildWellLookup,
   compactLookupKey,
+  type DeploymentLike,
   normalizeLookupKey,
   parseIds,
+  type SensorLike,
   safeFilenamePrefix,
 } from '@/utils'
-import { useAccessCapabilities } from '@/hooks'
-import { BatchRouteMap } from './components/BatchRouteMap'
 import { BatchWellSheet } from './BatchWellSheet'
+import { BatchRouteMap } from './components/BatchRouteMap'
 import { ExportDialog } from './components/ExportDialog'
 import { fetchSampleMaps } from './useSampleMaps'
-import { fetchWellCompilationData } from '@/hooks/useWellCompilationData'
-import {
-  hydrographImageOf,
-  useHydrographPdf,
-} from '@/components/pdf/fieldCompilation/hydrographPdf'
+
 const TOKEN_RESOLVE_CONCURRENCY = 5
 const TOKEN_RESOLVE_PAGE_SIZE = 200
 const TOKEN_RESOLVE_MAX_PAGES = 20
@@ -91,6 +96,8 @@ export const WellBatchExport = () => {
   const [isResolvingIds, setIsResolvingIds] = useState(false)
   const [exportOpen, setExportOpen] = useState(false)
   const [isGenerating, setIsGenerating] = useState(false)
+  // Per-well download (one resolved chip → that well's sheet).
+  const [downloadingWellId, setDownloadingWellId] = useState<number | null>(null)
   const [progress, setProgress] = useState(0)
   const [filename, setFilename] = useState(buildBatchFilename())
   // Off for a batch by default, switchable per the field-notes mockup.
@@ -539,6 +546,54 @@ export const WellBatchExport = () => {
     setChips((prev) => prev.filter((chip) => chip.query !== query))
   }
 
+  /**
+   * One well's sheet from its chip, through the same pipeline as the well
+   * page: compilation adapter (fetchBundle → fetchWellCompilationData) →
+   * FieldCompilationNotesPdf → blob, named like the well page's download.
+   * Page 2 follows this page's owner-sheet toggle.
+   */
+  const downloadWellSheet = async (wellId: number) => {
+    if (downloadingWellId != null || isGenerating) return
+    setDownloadingWellId(wellId)
+    try {
+      const bundle = bundlesByWellId[wellId] ?? (await fetchBundle(wellId))
+      const [qrDataUrl, mapsQrDataUrl, hydrographResult] = await Promise.all([
+        buildWeaverQrDataUrl(bundle.well.name).then((url) => url ?? undefined),
+        buildWellMapsQrDataUrl(bundle.well),
+        hydrograph.build(bundle.chartSeries),
+      ])
+      const blob = await pdf(
+        <FieldCompilationNotesPdf
+          well={bundle.well}
+          contacts={bundle.contacts}
+          assets={bundle.assets}
+          observations={bundle.observations}
+          sensorDeployments={bundle.sensorDeployments}
+          sampleMethodsBySampleId={bundle.sampleMethodsBySampleId}
+          staffBySampleId={bundle.staffBySampleId}
+          yearSpan={bundle.yearSpan}
+          hydrographImage={hydrographImageOf(hydrographResult)}
+          qrDataUrl={qrDataUrl}
+          mapsQrDataUrl={mapsQrDataUrl}
+          includeOwnerPage={includeOwnerPage}
+          includeConfidentialContacts={canViewConfidential}
+        />
+      ).toBlob()
+      const filename = buildPdfFilename(bundle.well)
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = filename.endsWith('.pdf') ? filename : `${filename}.pdf`
+      link.click()
+      URL.revokeObjectURL(url)
+      notify?.({ type: 'success', message: 'Field sheet downloaded', description: link.download })
+    } catch {
+      notify?.({ type: 'error', message: 'Field sheet download failed' })
+    } finally {
+      setDownloadingWellId(null)
+    }
+  }
+
   const generateBatch = async () => {
     if (resolvedIds.length === 0) return
 
@@ -903,6 +958,14 @@ export const WellBatchExport = () => {
                           : `${chip.query} · not found`
                       }
                       onDelete={() => removeChip(chip.query)}
+                      {...(chip.status === 'resolved' && chip.wellId !== undefined
+                        ? {
+                            icon: <FileDownload fontSize="small" />,
+                            onClick: () => downloadWellSheet(chip.wellId as number),
+                            disabled: downloadingWellId === chip.wellId,
+                            title: 'Download this well’s field sheet',
+                          }
+                        : {})}
                       size="small"
                       sx={{
                         bgcolor: chip.status === 'error' ? '#fdf2f2' : '#eaf0f6',

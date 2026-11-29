@@ -1,17 +1,33 @@
-import { ComponentProps, ReactNode } from 'react'
-import { Image, Page, Text, View, Svg, Rect, Path } from '@react-pdf/renderer'
+import { Image, Page, Path, Rect, Svg, Text, View } from '@react-pdf/renderer'
 import type { BaseRecord } from '@refinedev/core'
+import { ComponentProps, ReactNode } from 'react'
+import { APP_TIMEZONE } from '@/config/time'
+import { pickPrimaryAndSecondaryContact } from '@/hooks/usePrimaryAndSecondaryContact'
+import { levelStatusOf, yearSpanOf } from '@/hooks/useWellCompilationData'
 import type { IContact, IObservation, IWell } from '@/interfaces/ocotillo'
 import type { SensorDeploymentRow } from '@/utils'
 import { sanitizeContacts } from '@/utils'
-import { APP_TIMEZONE } from '@/config/time'
-import { pickPrimaryAndSecondaryContact } from '@/hooks/usePrimaryAndSecondaryContact'
 import { formatPhone } from '@/utils/FormatPhone'
 import { buildWeaverLocationUrl } from '@/utils/wellPublicUrls'
-import { levelStatusOf, yearSpanOf } from '@/hooks/useWellCompilationData'
-import { FCN_TOKENS, RULE_PITCH, fcnStyles as s } from './styles'
+import { FCN_TOKENS, FONT, FONT_BOLD, RULE_PITCH, fcnStyles as s } from './styles'
 
 type PdfStyle = NonNullable<ComponentProps<typeof View>['style']>
+
+/** Fields the compilation adapter adds to an observation row (well-show path). */
+type SheetObservation = Partial<IObservation> & {
+  water_level_method?: string | null
+  water_level_measuring_staff?: string | null
+  water_level_staff_contact?: IContact
+  unit?: string | null
+}
+
+type AssetLike = {
+  id?: number | string
+  name?: string | null
+  label?: string | null
+  signed_url?: string | null
+  mime_type?: string | null
+}
 type Row = Record<string, string>
 
 // ─── Formatting helpers ─────────────────────────────────────────────────────
@@ -56,6 +72,18 @@ const plainInt = (v: unknown): string => (isNum(v) ? v.toFixed(0) : '')
  * (Rob, 2026-11-22). Callers can override with the `hotlinePhone` prop.
  */
 export const FCN_HOTLINE_PHONE = '(575) 555-0199'
+
+/**
+ * Unit as printed: the source record's `*_unit` / `unit`, normalized
+ * (`ftbgs` is still feet), falling back to 'ft' when the record has none.
+ */
+export const unitOf = (unit: string | null | undefined): string => {
+  const u = (unit ?? '').trim()
+  if (!u) return 'ft'
+  if (/^(ft|feet|foot|ftbgs)$/i.test(u)) return 'ft'
+  if (/^(m|meters?|metres?)$/i.test(u)) return 'm'
+  return u
+}
 
 /** Team / data-research address on page 2 — a fixed literal, never looked up. */
 export const FCN_TEAM_EMAIL = 'ocotillo-nmbg@nmt.edu'
@@ -277,10 +305,10 @@ const RuledBlocks = ({ well }: { well: IWell }) => (
     <RuledField label="MP Description" value={text(well.measuring_point_description)} lines={2} />
     <View style={s.rfPair}>
       <View style={s.rfPairCellLeft}>
-        <RuledField label="Well Depth (ft)" value={fixed(well.well_depth)} lines={1} />
+        <RuledField label={`Well Depth (${unitOf(well.well_depth_unit)})`} value={fixed(well.well_depth)} lines={1} />
       </View>
       <View style={s.rfPairCellRight}>
-        <RuledField label="MP Height (ft)" value={fixed(well.measuring_point_height)} lines={1} />
+        <RuledField label={`MP Height (${unitOf(well.measuring_point_height_unit)})`} value={fixed(well.measuring_point_height)} lines={1} />
       </View>
     </View>
   </>
@@ -288,13 +316,13 @@ const RuledBlocks = ({ well }: { well: IWell }) => (
 
 const Photos = ({ images }: { images: BaseRecord[] }) => (
   <View style={s.photos}>
-    {images.map((asset: any, i) => {
+    {(images as AssetLike[]).map((asset, i) => {
       const name = text(asset?.name)
       const label = text(asset?.label)
       return (
         <View key={asset?.id ?? i} style={s.photo} wrap={false}>
           <View style={s.photoFrame}>
-            <Image src={asset.signed_url} style={s.photoImage} />
+            <Image src={asset.signed_url ?? undefined} style={s.photoImage} />
           </View>
           <View style={s.capCol}>
             <Text style={s.cap}>{label && label !== name ? label : ''}</Text>
@@ -328,10 +356,13 @@ const EQUIP_COLS: Col[] = [
 ]
 
 /** 5a · Last Measurements — 6 columns with proportional Site Notes. */
-const LastMeasurements = ({ rows }: { rows: Row[] }) => (
+const LastMeasurements = ({ rows, unit }: { rows: Row[]; unit: string }) => (
   <View style={[s.sect, s.p1Block]} wrap={false}>
     <Band>Last Measurements</Band>
-    <Tbl cols={LAST_COLS} rows={rows} />
+    <Tbl
+      cols={LAST_COLS.map((c) => (c.key === 'dtw' ? { ...c, label: `DTW Below MP (${unit})` } : c))}
+      rows={rows}
+    />
   </View>
 )
 
@@ -345,9 +376,13 @@ const InstalledEquipment = ({ rows }: { rows: Row[] }) => (
 /** 6 · New Measurement — boxed write-on block that fills the rest of the sheet. */
 const NewMeasurement = ({ previous }: { previous: string }) => (
   <View style={s.nm} wrap={false}>
-    <Band>New Measurement</Band>
+    {/* Mockup `.nm > .band`: heading left, the previous reading right, one
+        8 pt line on the bar itself (not a second line inside the box). */}
+    <View style={s.nmBand}>
+      <Text style={s.nmBandTitle}>New Measurement</Text>
+      <Text style={s.nmBandPrev}>{previous}</Text>
+    </View>
     <View style={s.nmbox}>
-      <Text style={[s.prev, s.nmItem]}>{previous}</Text>
       <View style={[s.wrow, s.nmItem]}>
         <WCell label="Date (MM/DD/YYYY)" />
         <WCell label="Staff" last />
@@ -374,10 +409,18 @@ const NewMeasurement = ({ previous }: { previous: string }) => (
           </View>
         ))}
       </View>
-      <View style={s.wrow}>
-        <WCell label="Method" tall />
-        <WCell label="Level Status" tall />
-        <WCell label="General Notes" tall last />
+      {/* Mockup: Method | Level Status inline rules, then General Notes on
+          its own ruled field below (two rows, not a 3-up row). */}
+      <View style={[s.wrow, s.nmItem]}>
+        <WInline label="Method" />
+        <WInline label="Level Status" last />
+      </View>
+      <View style={s.gnField}>
+        <Text style={s.gnLabel}>General Notes</Text>
+        <View style={s.gnArea}>
+          <View style={s.gnLine} />
+          <View style={s.gnLine} />
+        </View>
       </View>
     </View>
   </View>
@@ -437,7 +480,10 @@ export const buildFieldSheetModel = ({
 }) => {
   const visible = sanitizeContacts(contacts, includeConfidentialContacts)
   const { primaryContact, secondaryContact } = pickPrimaryAndSecondaryContact(visible)
-  const ordered = newestFirst(observations)
+  // Water-level readings only: field events also carry chemistry samples,
+  // whose observations have no depth and no level status. A dry reading
+  // (status, no depth) stays and prints DTW blank.
+  const ordered = newestFirst(observations).filter(isWaterLevelReading)
 
   const lastRows: Row[] = ordered.slice(0, 2).map((o) => {
     return {
@@ -445,21 +491,28 @@ export const buildFieldSheetModel = ({
       dtw: fixed(dtwBelowMp(o)),
       // Sample lookup first (preview / batch); well-show rows already carry the
       // sample's method as `water_level_method` (well-show.tsx recentObservations).
-      method: (o.sample_id != null ? text(sampleMethodsBySampleId[o.sample_id]) : '') || text((o as any).water_level_method),
+      method: (o.sample_id != null ? text(sampleMethodsBySampleId[o.sample_id]) : '') || text((o as SheetObservation).water_level_method),
       status: levelStatusOf(o),
-      staff: (o.sample_id != null ? text(staffBySampleId?.[String(o.sample_id)]) : '') || text((o as any).water_level_measuring_staff),
+      staff: (o.sample_id != null ? text(staffBySampleId?.[String(o.sample_id)]) : '') || text((o as SheetObservation).water_level_measuring_staff),
       siteNotes: '', // Handled separately by Site Notes field
     }
   })
 
   const latest = ordered[0]
+  // Observation unit for every printed depth (DTW, readings, caption).
+  const depthUnit = unitOf((latest as { unit?: string | null } | undefined)?.unit)
 
   // Page-2 named staff: the staff shown for the latest measurement, matched by
   // name against the contacts already loaded for this well. No match -> no
   // email / mobile (blank, never guessed).
+  // The sample's own contact (carried on the row by the adapter) is the person
+  // behind Last Measurements · Staff; the well's contacts are the fallback.
   const latestStaff = lastRows[0]?.staff ?? ''
+  const rowStaffContact = (latest as SheetObservation | undefined)?.water_level_staff_contact
   const staffContact = latestStaff
-    ? visible.find((c) => text(c?.name) === latestStaff)
+    ? (rowStaffContact && text(rowStaffContact.name) === latestStaff
+        ? rowStaffContact
+        : undefined) ?? visible.find((c) => text(c?.name) === latestStaff)
     : undefined
   const fieldStaff = {
     name: latestStaff,
@@ -470,7 +523,7 @@ export const buildFieldSheetModel = ({
   const latestDtw = latest ? dtwBelowMp(latest) : null
   const previous =
     latest && latestDtw != null
-      ? `Previous DTW Below MP: ${fixed(latestDtw)} ft (${formatSheetDate(latest.observation_datetime)})`
+      ? `Previous DTW Below MP: ${fixed(latestDtw)} ${depthUnit} (${formatSheetDate(latest.observation_datetime)})`
       : ''
 
   const equipmentRows: Row[] = [...sensorDeployments]
@@ -500,7 +553,10 @@ export const buildFieldSheetModel = ({
   if (siteNotes && lastRows[0]) lastRows[0] = { ...lastRows[0], siteNotes }
 
   const images = assets
-    .filter((asset: any) => asset?.signed_url && typeof asset?.mime_type === 'string' && asset.mime_type.startsWith('image/'))
+    .filter((asset) => {
+      const a = asset as AssetLike
+      return Boolean(a?.signed_url) && typeof a?.mime_type === 'string' && a.mime_type.startsWith('image/')
+    })
     .slice(0, 3)
 
   const readings: Row[] = ordered.slice(0, 10).map((o) => ({
@@ -514,6 +570,20 @@ export const buildFieldSheetModel = ({
   // window. Callers without the adapter (render harness) fall back to the rows.
   const yearSpan = historyYearSpan ?? yearSpanOf(ordered)
 
+  // Page-2 chart caption: the newest reading, from the same rows as the table.
+  const newestReading = ordered.find((o) => isNum(o.depth_to_water_bgs))
+  const mostRecent = newestReading
+    ? `Most recent: ${fixed(newestReading.depth_to_water_bgs)} ${unitOf(
+        (newestReading as { unit?: string | null }).unit
+      )} (${formatSheetDate(newestReading.observation_datetime)})`
+    : ''
+
+  // 24-hour line: the well's agency (NM OSE) contact when one has a phone.
+  const agencyContact = visible.find(
+    (c) => /nm\s*ose|nmose|office of the state engineer/i.test(`${c?.organization ?? ''} ${c?.name ?? ''}`) && (phoneOf(c) || mobileOf(c))
+  )
+  const agencyPhone = agencyContact ? phoneOf(agencyContact) || mobileOf(agencyContact) : ''
+
   return {
     printed: formatSheetDate(printedAt),
     primaryContact,
@@ -526,8 +596,15 @@ export const buildFieldSheetModel = ({
     readings,
     yearSpan,
     fieldStaff,
+    depthUnit,
+    mostRecent,
+    agencyPhone,
   }
 }
+
+/** A water-level reading has a depth or a level status; chemistry rows have neither. */
+const isWaterLevelReading = (o: Partial<IObservation>): boolean =>
+  dtwBelowMp(o) != null || isNum(o.depth_to_water_bgs) || levelStatusOf(o) !== ''
 
 // ─── Page 2 — Owner leave-behind ────────────────────────────────────────────
 
@@ -536,9 +613,9 @@ const Logo = () => (
     <Rect width={80} height={50} rx={3} fill="#1b4f72" />
     <Path d="M8 32 L19 15 L25 24 L31 17 L42 32 Z" fill="#8fb8d4" />
     <Path d="M8 36 q4.5 -3 9 0 t9 0 t9 0 t9 0" fill="none" stroke="#fff" strokeWidth={1.6} />
-    <Text x={47} y={22} fill="#fff" style={{ fontSize: 7.5, fontFamily: 'Helvetica-Bold' }}>NMBG</Text>
-    <Text x={47} y={31} fill="#cfe0ec" style={{ fontSize: 5.2 }}>Geology &amp;</Text>
-    <Text x={47} y={38} fill="#cfe0ec" style={{ fontSize: 5.2 }}>Mineral Res.</Text>
+    <Text x={47} y={22} fill="#fff" style={{ fontSize: 7.5, ...FONT_BOLD }}>NMBG</Text>
+    <Text x={47} y={31} fill="#cfe0ec" style={{ fontSize: 5.2, fontFamily: FONT }}>Geology &amp;</Text>
+    <Text x={47} y={38} fill="#cfe0ec" style={{ fontSize: 5.2, fontFamily: FONT }}>Mineral Res.</Text>
   </Svg>
 )
 
@@ -600,8 +677,8 @@ const OwnerPage = ({
             backend field on this path, so it prints blank. */}
         <View style={s.fnInfoRow}>
           <InfoKv k="Site Name" v={siteName} gap flex={1.05} />
-          <InfoKv k="Well Depth" v={depth ? `${depth} ft` : ''} gap flex={0.975} />
-          <InfoKv k="MP Height" v={mpHeight ? `${mpHeight} ft` : ''} flex={0.975} />
+          <InfoKv k="Well Depth" v={depth ? `${depth} ${unitOf(well.well_depth_unit)}` : ''} gap flex={0.975} />
+          <InfoKv k="MP Height" v={mpHeight ? `${mpHeight} ${unitOf(well.measuring_point_height_unit)}` : ''} flex={0.975} />
         </View>
         <View style={s.fnInfoRow}>
           <InfoKv k="Point ID" v={text(well.name)} gap flex={1.05} />
@@ -611,7 +688,12 @@ const OwnerPage = ({
       </View>
 
       <View style={[s.hydbox, s.p2Block]} wrap={false}>
-        <Text style={s.hydTitle}>{model.yearSpan ? `Depth to Water · ${model.yearSpan}` : 'Depth to Water'}</Text>
+        {/* Title left, "Most recent" right on the same line: selectable PDF
+            text from the table's data, not pixels in the chart PNG. */}
+        <View style={s.hydTitleRow}>
+          <Text style={s.hydTitle}>{model.yearSpan ? `Depth to Water · ${model.yearSpan}` : 'Depth to Water'}</Text>
+          {model.mostRecent ? <Text style={s.hydCaption}>{model.mostRecent}</Text> : null}
+        </View>
         {hydrographImage ? (
           <Image src={hydrographImage} style={s.hydImage} />
         ) : (
@@ -621,7 +703,13 @@ const OwnerPage = ({
         )}
       </View>
 
-      <Tbl cols={READING_COLS} rows={model.readings} style={s.p2Block} />
+      <Tbl
+        cols={READING_COLS.map((c) =>
+          c.key === 'bgs' ? { ...c, label: `Depth to water below ground surface (${model.depthUnit})` } : c
+        )}
+        rows={model.readings}
+        style={s.p2Block}
+      />
 
       <View style={s.foot} wrap={false}>
         <View style={s.footR1}>
@@ -646,7 +734,7 @@ const OwnerPage = ({
             ) : null}
             <Text style={s.askLine}>
               <Text style={s.k}>24-hour line</Text>
-              {hotlinePhone ? `  ${hotlinePhone}` : ''}
+              {`  ${hotlinePhone || model.agencyPhone || FCN_HOTLINE_PHONE}`}
             </Text>
           </View>
         </View>
@@ -694,7 +782,7 @@ const FieldCompilationNotesPage = ({
   includeOwnerPage,
   qrDataUrl,
   mapsQrDataUrl,
-  hotlinePhone = FCN_HOTLINE_PHONE,
+  hotlinePhone,
   fieldStaffContact,
   yearSpan,
 }: FieldCompilationNotesPageProps) => {
@@ -729,7 +817,7 @@ const FieldCompilationNotesPage = ({
           </View>
           {hasPhotos ? <Photos images={m.images} /> : null}
         </View>
-        <LastMeasurements rows={m.lastRows} />
+        <LastMeasurements rows={m.lastRows} unit={m.depthUnit} />
         <InstalledEquipment rows={m.equipmentRows} />
         <NewMeasurement previous={m.previous} />
       </Page>

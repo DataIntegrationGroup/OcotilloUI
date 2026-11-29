@@ -14,22 +14,44 @@
  *   FCN_FIXTURE=null-reason …  newest reading has no level status (reason and level_status null)
  *   FCN_FIXTURE=no-mp …        newest reading has no per-observation measuring_point_height
  *   FCN_OWNER_PAGE=0 …        single fixture without the owner page (default: on)
+ *   FCN_ASSETS=0 …            full fixture with nothing in the photo rail
+ *
+ * Also runs under tsx (`npx tsx scripts/render-fcn.ts`). With no <out.pdf> the
+ * PDF goes to /tmp/fcn-rulings/fcn-<photos|nophoto>-<stamp>.pdf — never into
+ * the repo.
+ *
+ * Page-2 chart: FCN_HYDROGRAPH=<png> passes a real print-mode chart (captured
+ * in a browser from the Hydrograph component, see /tmp/fcn-chart-harness/).
+ * Without it the newest /tmp/fcn-rulings/hydrograph-print-*.png is used, and
+ * the static scripts/fcn-fixtures/hydrograph.png only as the offline fallback.
  */
 
-import { readFile, writeFile } from 'node:fs/promises'
-import { fileURLToPath } from 'node:url'
-import { createElement } from 'react'
-import { renderToBuffer } from '@react-pdf/renderer'
-import type { IContact, IWell } from '@/interfaces/ocotillo'
-import { FieldCompilationNotesPdf } from '../src/components/pdf/FieldCompilationNotesPdf'
-import { BatchWellSheet } from '../src/pages/ocotillo/thing/BatchWellSheet'
-import { OcotilloDocument } from '../src/components/pdf/OcotilloDocument'
-import { buildWeaverQrDataUrl, buildWellMapsQrDataUrl } from '../src/components/pdf/chemistry/wellQrCode'
-import { buildWellCompilationModel } from '../src/hooks/useWellCompilationData'
-import { exec } from 'node:child_process'
-import { promisify } from 'node:util'
+import { exec, spawnSync } from 'node:child_process'
+import fs, { readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import fs from 'node:fs/promises'
+import { fileURLToPath } from 'node:url'
+import { promisify } from 'node:util'
+import { renderToBuffer } from '@react-pdf/renderer'
+import { createElement } from 'react'
+import type { IContact, IWell } from '@/interfaces/ocotillo'
+
+// App modules load lazily (main): their import graph reads Vite's
+// `import.meta.env`, which only vite-node provides. Under tsx / plain node the
+// script re-runs itself through vite-node first (see main).
+const loadApp = async () => ({
+  ...(await import('../src/components/pdf/chemistry/wellQrCode')),
+  ...(await import('../src/components/pdf/FieldCompilationNotesPdf')),
+  ...(await import('../src/components/pdf/OcotilloDocument')),
+  ...(await import('../src/hooks/useWellCompilationData')),
+  ...(await import('../src/pages/ocotillo/thing/BatchWellSheet')),
+})
+type App = Awaited<ReturnType<typeof loadApp>>
+let buildWeaverQrDataUrl: App['buildWeaverQrDataUrl']
+let buildWellMapsQrDataUrl: App['buildWellMapsQrDataUrl']
+let FieldCompilationNotesPdf: App['FieldCompilationNotesPdf']
+let OcotilloDocument: App['OcotilloDocument']
+let buildWellCompilationModel: App['buildWellCompilationModel']
+let BatchWellSheet: App['BatchWellSheet']
 
 const execAsync = promisify(exec)
 
@@ -40,9 +62,28 @@ const execAsync = promisify(exec)
 const GRAY_PHOTO =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAEUlEQVR4nGO4dvMeHDHg5AAAVMcenYlCb5IAAAAASUVORK5CYII='
 
-const HYDROGRAPH_PATH = fileURLToPath(
+/** Offline / no-browser fallback only — not print-themed evidence. */
+const HYDROGRAPH_FALLBACK = fileURLToPath(
   new URL('./fcn-fixtures/hydrograph.png', import.meta.url)
 )
+const RULINGS_DIR = '/tmp/fcn-rulings'
+
+/** FCN_HYDROGRAPH, else the newest captured print chart, else the fallback. */
+const resolveHydrographPath = async (): Promise<string> => {
+  if (process.env.FCN_HYDROGRAPH) return process.env.FCN_HYDROGRAPH
+  const captured = (await fs.readdir(RULINGS_DIR).catch(() => [] as string[]))
+    .filter((f) => /^hydrograph-print-.*\.png$/.test(f))
+    .sort()
+  return captured.length
+    ? path.join(RULINGS_DIR, captured[captured.length - 1])
+    : HYDROGRAPH_FALLBACK
+}
+
+const stamp = () => {
+  const d = new Date()
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}`
+}
 
 const phone = (id: number, phone_type: string, phone_number: string) => ({
   id,
@@ -266,11 +307,38 @@ const makeSensorDeployments = () =>
   ]
 
 async function main(): Promise<void> {
-  const outPath = process.argv[2] ?? 'fcn-pages-1-2.pdf'
+  if (!(import.meta as { env?: unknown }).env && !process.env.FCN_VITE_NODE) {
+    const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
+    const run = spawnSync(
+      path.join(root, 'node_modules/.bin/vite-node'),
+      [fileURLToPath(import.meta.url), ...process.argv.slice(2)],
+      { stdio: 'inherit', cwd: root, env: { ...process.env, FCN_VITE_NODE: '1' } }
+    )
+    process.exit(run.status ?? 1)
+  }
+  ;({
+    buildWeaverQrDataUrl,
+    buildWellMapsQrDataUrl,
+    FieldCompilationNotesPdf,
+    OcotilloDocument,
+    buildWellCompilationModel,
+    BatchWellSheet,
+  } = await loadApp())
 
-  const hydrograph = await readFile(HYDROGRAPH_PATH)
+  const outArg = process.argv.slice(2).find((a) => !a.startsWith('--'))
+  const outPath =
+    outArg ??
+    path.join(
+      RULINGS_DIR,
+      `fcn-${process.env.FCN_ASSETS === '0' ? 'nophoto' : 'photos'}-${stamp()}.pdf`
+    )
+  await fs.mkdir(path.dirname(outPath), { recursive: true })
+
+  const hydrographPath = await resolveHydrographPath()
+  const hydrograph = await readFile(hydrographPath)
     .then((buf) => `data:image/png;base64,${buf.toString('base64')}`)
     .catch(() => null)
+  console.log(`hydrograph=${hydrograph ? hydrographPath : 'none'}`)
 
   // FCN_FIXTURE=empty renders a well with nothing on file (blank-rendering check).
   const sparse = FIXTURE === 'empty'
@@ -373,7 +441,9 @@ async function main(): Promise<void> {
   }
 }
 
-main().catch((err) => {
+// Awaited at top level: vite-node closes its module server once the entry
+// module finishes evaluating, and main() loads the app modules lazily.
+await main().catch((err) => {
   console.error('render-fcn: failed to write PDF')
   console.error(err)
   process.exit(1)

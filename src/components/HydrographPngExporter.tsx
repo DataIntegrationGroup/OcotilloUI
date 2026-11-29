@@ -1,10 +1,10 @@
+import { Box, useTheme } from '@mui/material'
 import { useCallback, useEffect, useRef } from 'react'
-import { useTheme, Box } from '@mui/material'
-import { IHydrographDatasource, IHydrographOptions } from '@/interfaces/st2'
 import {
   Hydrograph,
   HydrographHandle,
 } from '@/components/Hydrographs/Hydrograph'
+import { IHydrographDatasource, IHydrographOptions } from '@/interfaces/st2'
 
 /**
  * Off-screen chart → PNG. A missing image always means a real failure:
@@ -23,6 +23,13 @@ import {
  * Drive it through `useHydrographPdf` (components/pdf/fieldCompilation/
  * hydrographPdf.ts) rather than mounting it directly.
  */
+/**
+ * Export box = the PDF card's aspect (s.hydImage 555x274 pt) at 2 px/pt, so
+ * the PNG fills the card under objectFit 'contain' with no letterbox bands.
+ */
+export const HYDROGRAPH_EXPORT_WIDTH = 1110
+export const HYDROGRAPH_EXPORT_HEIGHT = 548
+
 export const HydrographPngExporter = ({
   datasource,
   options,
@@ -87,8 +94,8 @@ export const HydrographPngExporter = ({
         position: 'absolute',
         left: -10000,
         top: 0,
-        width: 900, // export resolution basis
-        height: 400,
+        width: HYDROGRAPH_EXPORT_WIDTH,
+        height: HYDROGRAPH_EXPORT_HEIGHT,
         pointerEvents: 'none',
         opacity: 0,
         overflow: 'hidden',
@@ -100,7 +107,11 @@ export const HydrographPngExporter = ({
         refresh={typeof refreshKey === 'number' ? refreshKey : 0}
         options={options}
         onChartReady={handleChartReady}
-        sx={{ width: 900, height: 400 }}
+        printMode
+        sx={{
+          width: HYDROGRAPH_EXPORT_WIDTH,
+          height: HYDROGRAPH_EXPORT_HEIGHT,
+        }}
       />
     </Box>
   )

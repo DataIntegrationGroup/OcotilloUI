@@ -1,16 +1,16 @@
-import { useState } from 'react'
+import { pdf } from '@react-pdf/renderer'
 import { BaseRecord, useNotification } from '@refinedev/core'
-import { IContact, IObservation, IWell } from '@/interfaces/ocotillo'
+import { DownloadIcon } from 'lucide-react'
+import { useState } from 'react'
 import { FieldCompilationNotesPdf, WellPDF } from '@/components'
 import {
   buildWeaverQrDataUrl,
   buildWellMapsQrDataUrl,
 } from '@/components/pdf/chemistry/wellQrCode'
-import { buildPdfFilename, SensorDeploymentRow } from '@/utils'
-import { pdf } from '@react-pdf/renderer'
-import { DownloadIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useAccessCapabilities } from '@/hooks'
+import { IContact, IObservation, IWell } from '@/interfaces/ocotillo'
+import { buildPdfFilename, SensorDeploymentRow } from '@/utils'
 
 export const WellPDFDownloadButton = ({
   well,
@@ -23,6 +23,7 @@ export const WellPDFDownloadButton = ({
   includeOwnerPage,
   sampleMethodsBySampleId,
   staffBySampleId,
+  yearSpan,
 }: {
   well: IWell
   isLoading: boolean
@@ -36,20 +37,20 @@ export const WellPDFDownloadButton = ({
   /** Last Measurements · Method / Staff (useSampleMaps.fetchSampleMaps). */
   sampleMethodsBySampleId?: Record<number, string>
   staffBySampleId?: Record<number, string>
+  /** Chart-title year span from the full history (same as the preview sheet). */
+  yearSpan?: string
 }) => {
   const { open: notify } = useNotification()
-  const {
-    isLoading: isPermissionsLoading,
-    canEditAmp,
-    canViewConfidential,
-  } = useAccessCapabilities()
+  // Printing a sheet is not an edit: no AMP-editor gate. The confidential-
+  // contacts flag still decides what the sheet may show.
+  const { isLoading: isPermissionsLoading, canViewConfidential } =
+    useAccessCapabilities()
 
   const [isGenerating, setIsGenerating] = useState(false)
 
   const id = well?.id
 
-  const disabled =
-    isLoading || isPermissionsLoading || !canEditAmp || isGenerating
+  const disabled = !id || isLoading || isPermissionsLoading || isGenerating
 
   const handleDownload = async () => {
     if (!id) return
@@ -78,6 +79,7 @@ export const WellPDFDownloadButton = ({
           includeOwnerPage={includeOwnerPage}
           sampleMethodsBySampleId={sampleMethodsBySampleId}
           staffBySampleId={staffBySampleId}
+          yearSpan={yearSpan}
         />
       ).toBlob()
 

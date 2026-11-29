@@ -1,31 +1,31 @@
 import { Box, LinearProgress, Skeleton } from '@mui/material'
-import { Show } from '@refinedev/mui'
-import { useDataProvider } from '@refinedev/core'
-import { useParams } from 'react-router'
 import { PDFViewer } from '@react-pdf/renderer'
-import {
-  buildGoogleMapsQrDataUrl,
-  buildWeaverQrDataUrl,
-} from '@/components/pdf/chemistry/wellQrCode'
+import { useDataProvider } from '@refinedev/core'
+import { Show } from '@refinedev/mui'
+import { useEffect, useState } from 'react'
+import { useParams } from 'react-router'
 import {
   FieldCompilationNotesPdf,
   WellPDFDownloadButton,
   WellShowTitle,
 } from '@/components'
-import { useEffect, useState } from 'react'
-import { ReportRail } from './components/ReportRail'
-import { fetchSampleMaps, latestSampleIds } from './useSampleMaps'
 import {
+  OcotilloHeaderButtons,
+  ocotilloCardHeaderProps,
+} from '@/components/OcotilloPageHeader'
+import {
+  buildGoogleMapsQrDataUrl,
+  buildWeaverQrDataUrl,
+} from '@/components/pdf/chemistry/wellQrCode'
+import {
+  type HydrographPdfResult,
   hydrographImageOf,
   useHydrographPdf,
-  type HydrographPdfResult,
 } from '@/components/pdf/fieldCompilation/hydrographPdf'
 import { useAccessCapabilities, useWellPdfData } from '@/hooks'
 import { IWell } from '@/interfaces/ocotillo'
-import {
-  ocotilloCardHeaderProps,
-  OcotilloHeaderButtons,
-} from '@/components/OcotilloPageHeader'
+import { ReportRail } from './components/ReportRail'
+import { fetchSampleMaps, latestSampleIds } from './useSampleMaps'
 
 export const WellShowPdfPreview = () => {
   const { id } = useParams()
@@ -38,7 +38,7 @@ export const WellShowPdfPreview = () => {
   // Owner sheet (page 2) sits behind the Report rail toggle, as in the mockup.
   // A single well's preview is expected to include it, so it starts on.
   const [includeOwnerPage, setIncludeOwnerPage] = useState(true)
-  const { canEditAmp, canViewConfidential } = useAccessCapabilities()
+  const { canViewConfidential } = useAccessCapabilities()
 
   // No on-screen PDF options remain; the hydrograph's chart options live with the
   // builder (hydrographPdf.ts FIELD_SHEET_HYDROGRAPH_OPTIONS, same defaults).
@@ -158,8 +158,9 @@ export const WellShowPdfPreview = () => {
       title={<WellShowTitle well={viewWell} isLoading={isLoading} />}
       headerProps={ocotilloCardHeaderProps}
       contentProps={{ sx: { pt: 1 } }}
-      headerButtons={() =>
-        canEditAmp ? (
+      // Download is offered to anyone who can open the preview: printing a
+      // sheet is not an AMP edit (the button gates on data, not role).
+      headerButtons={() => (
           <OcotilloHeaderButtons className="flex items-center gap-0">
             <WellPDFDownloadButton
               well={viewWell}
@@ -172,9 +173,10 @@ export const WellShowPdfPreview = () => {
               includeOwnerPage={includeOwnerPage}
               sampleMethodsBySampleId={sampleMaps.sampleMethodsBySampleId}
               staffBySampleId={sampleMaps.staffBySampleId}
+              yearSpan={yearSpan}
             />
           </OcotilloHeaderButtons>
-        ) : null
+        )
       }
     >
       <Box
