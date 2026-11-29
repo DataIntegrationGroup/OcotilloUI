@@ -88,6 +88,9 @@ export const fcnStyles = StyleSheet.create({
   top: { flexDirection: 'row' },
   // Mockup `.top .fn-main{gap:4pt}` — the rhythm belongs to the column, not to items.
   fnMain: { width: TOP_MAIN_WIDTH, marginRight: TOP_COL_GAP, flexDirection: 'column', gap: 4 },
+  // No assets on file: no photo rail, so the column takes the whole content
+  // width instead of leaving an empty 104 pt track (Rob, 2026-11-28).
+  fnMainWide: { width: CONTENT_WIDTH, flexDirection: 'column', gap: 4 },
   // Mockup `.rf-pair`: two ruled fields side by side, 8 pt gutter.
   rfPair: { flexDirection: 'row' },
   rfPairCellLeft: { flex: 1, paddingRight: 4 },

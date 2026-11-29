@@ -301,7 +301,8 @@ async function main(): Promise<void> {
       : {
           well: makeWell(),
           contacts: makeContacts(),
-          assets: makeAssets(),
+          // FCN_ASSETS=0: full fixture with nothing in the photo rail.
+          assets: process.env.FCN_ASSETS === '0' ? [] : makeAssets(),
           observations: model.rows,
           yearSpan: model.yearSpan,
           sensorDeployments: makeSensorDeployments(),

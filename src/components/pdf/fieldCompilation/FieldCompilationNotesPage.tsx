@@ -710,17 +710,24 @@ const FieldCompilationNotesPage = ({
     yearSpan,
   })
 
+  // Page-1 top row is a two-column split only when there is something to show
+  // in the rail; an empty rail is dead space.
+  const hasPhotos = m.images.length > 0
+
   return (
     <>
       <Page size="LETTER" style={s.page}>
         <Hdr1 printed={m.printed} />
         <View style={s.top}>
-          <View style={s.fnMain}>
+          {/* Photos are the only reason the top row is split: with none on file
+              the main column takes the full width and the freed height flows
+              into the ruled measurement area below (Rob, 2026-11-28). */}
+          <View style={hasPhotos ? s.fnMain : s.fnMainWide}>
             <Ident well={well} mapsQrDataUrl={mapsQrDataUrl} />
             <Contacts primary={m.primaryContact} secondary={m.secondaryContact} />
             <RuledBlocks well={well} />
           </View>
-          <Photos images={m.images} />
+          {hasPhotos ? <Photos images={m.images} /> : null}
         </View>
         <LastMeasurements rows={m.lastRows} />
         <InstalledEquipment rows={m.equipmentRows} />
