@@ -62,8 +62,7 @@ export const buildFieldSheetHydrographOptions = (
     dataZoom: defaults.dataZoom,
     showToolbox: defaults.showToolbox,
     invertYAxis: defaults.invertYAxis,
-    // Extends the x-axis range to create blank space on the right side of the chart.
-    // This does NOT change the groundwater measurements; it only shifts the
-    // plotted data left so hydrologists have room to annotate the printed hydrograph.
-    rightPaddingPercent: 30,
+    // Pass 8: no right padding — the print axis frames whole calendar years
+    // (Hydrograph printMode), which is where the room for the visit's entry
+    // comes from now.
   }) as IHydrographOptions

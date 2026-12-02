@@ -213,7 +213,7 @@ describe('FieldCompilationNotesPdf', () => {
     expect(pages[0]).toContain('NOTES')
     // New Measurement write-in grid
     expect(pages[0]).toContain('M5')
-    expect(pages[0]).toContain('Tape Correction (ft)')
+    expect(pages[0]).not.toContain('Tape Correction (ft)') // mockup pass 5: correction rows removed
     expect(pages[0]).toContain('DTW BGS (ft)')
     // Empty values print blank, never a dash placeholder
     expect(pages[0]).not.toMatch(/(^|\s)-(\s|$)/)
@@ -331,7 +331,7 @@ describe('FieldCompilationNotesPdf', () => {
 
     expect(pageCount).toBe(2)
     // No images: no frames and no stack caption are drawn
-    expect(pages[0]).not.toContain('Top 3 photos shown')
+    expect(pages[0]).not.toContain('Most recently updated photos')
   })
 
   it('renders with confidential contacts excluded', async () => {

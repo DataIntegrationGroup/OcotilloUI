@@ -54,7 +54,8 @@ const PRINT = {
   divider: '#e2e8f0', // gridlines
   destructive: '#dc2626', // last reading
   paper: '#ffffff',
-  scale: 2, // export box 1110x548 px for the 555x274 pt card
+  plotFill: '#fbfcfd', // mockup `.hyd` plot rect
+  scale: 2, // export box 1110x456 px for the 555x228 pt card (pass 8)
 } as const
 
 export type HydrographHandle = {
@@ -170,7 +171,28 @@ export const Hydrograph = forwardRef<HydrographHandle, HydrographProps>(
       if (printMode) {
         const k = PRINT.scale
         const primary = chartData.dataset[0]?.source ?? []
-        const last = primary[primary.length - 1]
+        // Mockup pass 8: the x axis frames whole years — Jan 1 of the first
+        // reading's year through Jan 1 after the last one — so the newest
+        // reading sits inside the frame with room for the visit's entry and
+        // the year ticks land mid-band (2018 … 2026).
+        const times = primary.map((row) => new Date(row[0] as Date).getTime())
+        const values = primary
+          .map((row) => Number(row[1]))
+          .filter((v) => Number.isFinite(v))
+        const hasData = times.length > 0 && values.length > 0
+        const firstYear = hasData ? new Date(Math.min(...times)).getFullYear() : 0
+        const lastYear = hasData ? new Date(Math.max(...times)).getFullYear() : 0
+        const xMin = hasData ? new Date(firstYear, 0, 1).getTime() : undefined
+        const xMax = hasData ? new Date(lastYear + 1, 0, 1).getTime() : undefined
+        // Half a unit of margin beyond the rounded bounds: 37.6…39.71 prints
+        // 37.0…40.5 in 0.5 steps, which is what the mockup's tick column shows.
+        const step = 0.5
+        const yMin = hasData
+          ? Math.floor(Math.min(...values) / step) * step - step
+          : undefined
+        const yMax = hasData
+          ? Math.ceil(Math.max(...values) / step) * step + step
+          : undefined
         return {
           animation: false,
           backgroundColor: PRINT.paper,
@@ -189,65 +211,95 @@ export const Hydrograph = forwardRef<HydrographHandle, HydrographProps>(
                 borderWidth: 1 * k,
               },
             })),
-            ...(last
-              ? [
-                  {
-                    type: 'scatter',
-                    name: 'Most recent',
-                    data: [last],
-                    symbol: 'circle',
-                    symbolSize: 8.4 * k,
-                    itemStyle: {
-                      color: PRINT.destructive,
-                      borderColor: PRINT.paper,
-                      borderWidth: 1.2 * k,
-                    },
-                    z: 3,
-                    clip: false,
-                  },
-                ]
-              : []),
+            // Pass 8: the newest reading keeps a normal dot — the red
+            // "Most recent" scatter is gone.
           ],
-          grid: { left: 46 * k, right: 16 * k, top: 14 * k, bottom: 34 * k },
-          dataZoom: [],
-          xAxis: {
-            type: 'time',
-            max: xAxisMax,
-            name: 'Year',
-            nameLocation: 'middle',
-            nameGap: 22 * k,
-            nameTextStyle: {
-              color: PRINT.ink,
-              fontSize: 7.5 * k,
-              fontWeight: 700,
+          // Mockup `.hyd`: the plot is a bordered #fbfcfd card, so the frame
+          // comes from the grid and the axes drop their own lines.
+          grid: {
+            left: 46 * k,
+            right: 16 * k,
+            top: 14 * k,
+            bottom: 48 * k,
+            show: true,
+            backgroundColor: PRINT.plotFill,
+            borderColor: PRINT.muted,
+            borderWidth: 0.75 * k,
+          },
+          // Pass 8: the y title moves out of the rotated left margin and sits
+          // above the plot, left edge on the grid, so the tick column is bare.
+          graphic: [
+            {
+              type: 'text',
+              left: 46 * k,
+              top: 2 * k,
+              silent: true,
+              style: {
+                text: 'Depth to water below ground surface (ft) · shallower at top',
+                fill: PRINT.ink,
+                fontSize: 7.5 * k,
+                fontWeight: 700,
+              },
             },
-            axisLine: { lineStyle: { color: PRINT.muted, width: 0.75 * k } },
-            axisTick: { lineStyle: { color: PRINT.muted } },
-            axisLabel: { color: PRINT.muted, fontSize: 7 * k },
+          ],
+          dataZoom: [],
+          xAxis: [
+            {
+            type: 'time',
+            min: xMin,
+            max: xMax,
+            axisTick: { show: false },
+            splitNumber: hasData ? lastYear - firstYear + 1 : 5,
+            minInterval: 365 * 24 * 60 * 60 * 1000,
+            // Year labels come from the category axis below, which centres each
+            // one in its band (mockup `.hyd` x ticks sit mid-year, not on the
+            // Jan 1 gridline).
+            axisLabel: { show: false },
             splitLine: {
               show: true,
               lineStyle: { color: PRINT.divider, width: 0.5 * k },
             },
-          },
+            },
+            // Label-only twin: same grid, one category per year, boundaryGap
+            // so each year sits in the middle of its band.
+            {
+              type: 'category',
+              data: hasData
+                ? Array.from({ length: lastYear - firstYear + 1 }, (_, i) => String(firstYear + i))
+                : [],
+              boundaryGap: true,
+              position: 'bottom',
+              name: 'Year',
+              nameLocation: 'middle',
+              // Clear the label row: ECharts measures this from the axis line,
+              // and the mockup's caption sits 12 pt under the year ticks.
+              nameGap: 16 * k,
+              nameTextStyle: {
+                color: PRINT.ink,
+                fontSize: 7.5 * k,
+                fontWeight: 700,
+              },
+              axisLine: { show: false },
+              axisTick: { show: false },
+              splitLine: { show: false },
+              axisLabel: { color: PRINT.muted, fontSize: 7 * k, hideOverlap: false },
+            },
+          ],
           yAxis: {
             inverse: options?.invertYAxis ?? true,
-            scale: true,
-            // Mockup axis title; the field sheet never sets normalization /
-            // elevation / compact, so the screen variants do not apply here.
-            name: 'Depth to water below ground surface (ft) · shallower at top',
-            nameLocation: 'middle',
-            nameRotate: 90,
-            nameGap: 32 * k,
-            nameTextStyle: {
-              color: PRINT.ink,
-              fontSize: 7.5 * k,
-              fontWeight: 700,
+            // The title lives in `graphic` above the plot (pass 8), so the
+            // axis carries ticks only. Bounds are the rounded data range in
+            // 0.5 steps; the field sheet never sets normalization / elevation
+            // / compact, so the screen variants do not apply here.
+            ...(hasData
+              ? { min: yMin, max: yMax, interval: step, scale: false }
+              : { scale: true }),
+            axisLine: { show: false },
+            axisLabel: {
+              color: PRINT.muted,
+              fontSize: 7 * k,
+              formatter: (v: number) => v.toFixed(1),
             },
-            axisLine: {
-              show: true,
-              lineStyle: { color: PRINT.muted, width: 0.75 * k },
-            },
-            axisLabel: { color: PRINT.muted, fontSize: 7 * k },
             splitLine: {
               show: true,
               lineStyle: { color: PRINT.divider, width: 0.5 * k },

@@ -64,7 +64,7 @@ describe('G · data semantics', () => {
     expect(unitOf(undefined)).toBe('ft')
     const m = model([{ ...wet, unit: 'm' }])
     expect(m.previous).toBe('Previous DTW Below MP: 41.62 m (01/10/2024)')
-    expect(m.mostRecent).toBe('Most recent: 39.52 m (01/10/2024)')
+    expect(m.lastRecorded).toBe('Last recorded: 39.52 m (01/10/2024)')
     expect(m.depthUnit).toBe('m')
   })
 

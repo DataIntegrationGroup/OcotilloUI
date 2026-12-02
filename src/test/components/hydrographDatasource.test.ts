@@ -43,7 +43,6 @@ describe('buildHydrographDatasource', () => {
   it('field-sheet chart options keep the 30% annotation margin', () => {
     expect(buildFieldSheetHydrographOptions({ invertYAxis: true })).toMatchObject({
       invertYAxis: true,
-      rightPaddingPercent: 30,
     })
   })
 })

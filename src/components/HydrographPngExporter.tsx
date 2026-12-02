@@ -24,11 +24,13 @@ import { IHydrographDatasource, IHydrographOptions } from '@/interfaces/st2'
  * hydrographPdf.ts) rather than mounting it directly.
  */
 /**
- * Export box = the PDF card's aspect (s.hydImage 555x274 pt) at 2 px/pt, so
- * the PNG fills the card under objectFit 'contain' with no letterbox bands.
+ * Export box = the PDF card's aspect (s.hydImage 555x228 pt, mockup pass 8)
+ * at 2 px/pt, so the PNG fills the card under objectFit 'contain' with no
+ * letterbox bands. Print grid margins (Hydrograph printMode) leave a 166 pt
+ * plot with the axis title above it and the Year label below.
  */
 export const HYDROGRAPH_EXPORT_WIDTH = 1110
-export const HYDROGRAPH_EXPORT_HEIGHT = 548
+export const HYDROGRAPH_EXPORT_HEIGHT = 456
 
 export const HydrographPngExporter = ({
   datasource,
@@ -39,7 +41,7 @@ export const HydrographPngExporter = ({
 }: {
   datasource: IHydrographDatasource[]
   options?: IHydrographOptions
-  refreshKey?: any // bump to force re-render/export
+  refreshKey?: string | number // bump to force re-render/export
   onPngReady: (pngDataUrl: string) => void
   onError?: (message: string) => void
 }) => {
@@ -69,7 +71,7 @@ export const HydrographPngExporter = ({
    * frame; keep `finished` for any later render of this instance.
    */
   const handleChartReady = useCallback(
-    (instance: any) => {
+    (instance?: { on?: (event: string, handler: () => void) => void }) => {
       instance?.on?.('finished', handleFinished)
       if (frame.current != null) cancelAnimationFrame(frame.current)
       frame.current = requestAnimationFrame(() => {

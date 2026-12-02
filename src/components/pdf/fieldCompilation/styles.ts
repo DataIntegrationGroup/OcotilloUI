@@ -19,10 +19,11 @@ export const FCN_TOKENS = {
   band: '#143d5b', // --band
   head: '#143d5b', // --head
   headrule: '#0f5786', // --head-rule
-  rule: '#d6d3d1', // --rule
-  zebra: '#f5f5f5', // --zebra
+  // --fn-rule = color-mix(--foreground #0f172a 52%, --paper): 3.6:1 on white
+  // (Liz 2026-11-30 read the old #d6d3d1 divider as missing rules; 52% now
+  // carries the table alone, so every cell fill is gone and rows are white).
+  rule: '#828690',
   amber: '#f2e9d2', // --amber
-  green: '#dcece7', // --green
   write: '#eeeff0', // --write
   muted: '#64748b', // --muted
   accent: '#0f5786', // --accent
@@ -50,6 +51,24 @@ export const TOP_PHOTOS_WIDTH = 104
 export const TOP_MAIN_WIDTH = CONTENT_WIDTH - TOP_COL_GAP - TOP_PHOTOS_WIDTH // 442
 
 export const RULE_PITCH = 12
+/** Mockup rules are .75 pt throughout (grids, separators, write lines). */
+export const RULE_W = 0.75
+/**
+ * Grid row pitches, whole device pixels at 300 dpi (0.24 pt) so every
+ * separator lands on the same sub-pixel phase and rasterises identically:
+ * `.mgrid` rows (mockup 15.75 pt) = 66 px, readings rows = 61 px.
+ */
+export const MGRID_ROW = 18
+export const READING_ROW = 15
+/**
+ * Table body cells: a 9.12 pt line (38 px) and 2.385 pt padding, so a cell of
+ * n lines plus its .75 pt separator is 9.12n + 5.52 pt — whole pixels for any
+ * n. One-line rows are READING_ROW (61 px). Mockup: 7.5 pt / 1.2, 2.5 pt pad.
+ */
+export const TBL_LINE = 9.12
+export const TBL_PAD = (READING_ROW - RULE_W - TBL_LINE) / 2
+/** Page-2 chart card (mockup `.hyd` viewBox 555x214). */
+export const HYD_HEIGHT = 228
 export const RULED_LABEL_WIDTH = 74
 
 // Shared type scale: body/label 8.5, table cells 7.5, table headers 7.
@@ -106,7 +125,7 @@ export const fcnStyles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'flex-start',
     paddingBottom: 3,
-    borderBottomWidth: 0.5,
+    borderBottomWidth: RULE_W,
     borderBottomColor: FCN_TOKENS.rule,
   },
   // Mockup `.ident-grid`: 3 equal tracks, 8 pt column gap, 2 pt row gap.
@@ -114,6 +133,9 @@ export const fcnStyles = StyleSheet.create({
   identRow: { flexDirection: 'row' },
   identCol: { flex: 1 },
   identColGap: { marginRight: 8 },
+  // `.span2`: two tracks + the 8 pt gap — basis 8 absorbs the gap so the
+  // 1:2 grow split lands on the track edges.
+  identSpan2: { flexGrow: 2, flexShrink: 1, flexBasis: 8 },
   identRowGap: { marginBottom: 2 },
   // Mockup `.idqr`: 52 pt square, right of the grid (8 pt gutter).
   idqr: { width: 52, height: 52, marginLeft: 8 },
@@ -121,7 +143,7 @@ export const fcnStyles = StyleSheet.create({
   contacts: {
     flexDirection: 'row',
     paddingBottom: 3,
-    borderBottomWidth: 0.5,
+    borderBottomWidth: RULE_W,
     borderBottomColor: FCN_TOKENS.rule,
   },
   // Mockup `.contacts .ct{gap:1pt}`.
@@ -145,6 +167,13 @@ export const fcnStyles = StyleSheet.create({
   },
   // Ruled text areas: 12 pt pitch, text aligned to the rules.
   ruledArea: { flex: 1, position: 'relative', overflow: 'hidden' },
+  // `.rule-area.boxed.plain`: .75 pt box, 1.5 pt radius, 3 pt side padding.
+  ruledBoxed: {
+    borderWidth: RULE_W,
+    borderColor: FCN_TOKENS.rule,
+    borderRadius: 1.5,
+    paddingHorizontal: 3,
+  },
   ruledText: { fontSize: BODY, lineHeight: RULE_PITCH / BODY },
   ruledLine: {
     position: 'absolute',
@@ -184,28 +213,34 @@ export const fcnStyles = StyleSheet.create({
     paddingHorizontal: 5,
   },
   preVisitBand: { backgroundColor: FCN_TOKENS.amber },
-  tbl: { flexDirection: 'column', borderLeftWidth: 0.5, borderLeftColor: FCN_TOKENS.rule },
+  tbl: {
+    flexDirection: 'column',
+    borderLeftWidth: RULE_W,
+    borderLeftColor: FCN_TOKENS.rule,
+    borderTopWidth: RULE_W,
+    borderTopColor: FCN_TOKENS.rule,
+  },
   tblRow: { flexDirection: 'row' },
   td: {
     flex: 1,
     minHeight: 13,
-    paddingVertical: 2.5,
+    paddingVertical: TBL_PAD,
     paddingHorizontal: 4,
-    borderRightWidth: 0.5,
+    borderRightWidth: RULE_W,
     borderRightColor: FCN_TOKENS.rule,
-    borderBottomWidth: 0.5,
+    borderBottomWidth: RULE_W,
     borderBottomColor: FCN_TOKENS.rule,
   },
-  tdText: { fontSize: CELL, lineHeight: 1.2 },
+  tdText: { fontSize: CELL, lineHeight: TBL_LINE / CELL },
   th: {
     flex: 1,
     minHeight: 13,
     paddingVertical: 2,
     paddingHorizontal: 4,
     backgroundColor: FCN_TOKENS.head,
-    borderRightWidth: 0.5,
+    borderRightWidth: RULE_W,
     borderRightColor: FCN_TOKENS.headrule,
-    borderBottomWidth: 0.5,
+    borderBottomWidth: RULE_W,
     borderBottomColor: FCN_TOKENS.head,
     // Mockup `.tbl .th` left-aligns label headers; only `.th.fn-num` centres.
     alignItems: 'flex-start',
@@ -223,9 +258,6 @@ export const fcnStyles = StyleSheet.create({
     textTransform: 'uppercase',
   },
   num: { textAlign: 'center' }, // mockup `.tbl .fn-num{text-align:center}`
-  z: { backgroundColor: FCN_TOKENS.zebra },
-  stat: { backgroundColor: FCN_TOKENS.amber },
-  note: { backgroundColor: FCN_TOKENS.green },
 
   // ---- .sitenotes -----------------------------------------------------------
   sitenotes: {
@@ -248,7 +280,6 @@ export const fcnStyles = StyleSheet.create({
     minHeight: 26,
     paddingVertical: 3,
     paddingHorizontal: 4,
-    backgroundColor: FCN_TOKENS.green,
   },
 
   // ---- .nm / .nmbox / .wrow / .mgrid ----------------------------------------
@@ -262,9 +293,9 @@ export const fcnStyles = StyleSheet.create({
     borderColor: FCN_TOKENS.band,
     paddingTop: 4,
     paddingHorizontal: 6,
-    paddingBottom: 16,
+    paddingBottom: 8,
   },
-  nmItem: { marginBottom: 3.5 },
+  nmItem: { marginBottom: 4 },
   // Mockup `.nm > .band`: flex row, space-between, baseline; `.band-prev` is
   // 8 pt on-band text, no tracking, no uppercase.
   nmBand: {
@@ -290,44 +321,44 @@ export const fcnStyles = StyleSheet.create({
     marginLeft: 8,
   },
   wrow: { flexDirection: 'row' },
-  wcell: { flex: 1, flexDirection: 'column' },
-  wcellGap: { marginRight: 8 },
-  wLabel: { ...FONT_BOLD, fontSize: CELL, marginBottom: 1.5 },
-  // Mockup `.wbox`: no fill, no box — a bottom rule only. Aligned to the
-  // mockup's `.line` height (12pt); both plain and "tall" variants now use it.
-  wbox: {
-    height: 12,
-    borderBottomWidth: 0.5,
-    borderBottomColor: FCN_TOKENS.rule,
-  },
-  wboxTall: { height: 12, borderBottomWidth: 0.5, borderBottomColor: FCN_TOKENS.rule },
   // Mockup `.wf.inl`: bold label, then a 12 pt rule filling the rest of the half.
   wInlineCell: { flexGrow: 1, flexBasis: 0, flexDirection: 'row', alignItems: 'flex-end', height: 10 },
   // react-pdf lineHeight is a multiplier: 9 pt line / 7.5 pt type.
   wInlineLabel: { ...FONT_BOLD, fontSize: CELL, lineHeight: 9 / CELL, marginRight: 6 },
-  wRule: { flexGrow: 1, flexShrink: 1, flexBasis: 0, height: 0.5, backgroundColor: FCN_TOKENS.rule },
+  wRule: { flexGrow: 1, flexShrink: 1, flexBasis: 0, height: RULE_W, backgroundColor: FCN_TOKENS.rule },
+  // `.wf.inl` + `.wbox.line.bare`: label beside a full 12 pt write space, no rule.
+  wInlineCellBare: { flexGrow: 1, flexBasis: 0, flexDirection: 'row', alignItems: 'flex-end', height: RULE_PITCH },
+  wInlineBareBox: { flexGrow: 1, flexShrink: 1, flexBasis: 0, height: RULE_PITCH },
   wInlineGap: { marginRight: 8 },
   // Mockup `.ruled-field`: 74 pt label column beside a 24 pt ruled area.
-  gnField: { flexDirection: 'row', marginTop: 2 },
+  // Mockup `.ruled-field.notes-row.nm-notes`: 34 pt label column; the boxed
+  // area is the one expanding field (flex 1 1 auto, min 24 pt).
+  gnField: { flexDirection: 'row', flexGrow: 1, minHeight: 24 },
   // 12 pt line (the ruled pitch) as a multiplier of the 8.5 pt type.
-  gnLabel: { width: RULED_LABEL_WIDTH, ...FONT_BOLD, fontSize: BODY, lineHeight: RULE_PITCH / BODY },
-  gnArea: { flexGrow: 1, flexBasis: 0, height: 22, flexDirection: 'column' },
-  gnLine: { height: 11, borderBottomWidth: 0.5, borderBottomColor: FCN_TOKENS.rule },
+  gnLabel: { width: 34, ...FONT_BOLD, fontSize: BODY, lineHeight: RULE_PITCH / BODY },
+  gnArea: {
+    flexGrow: 1,
+    flexBasis: 0,
+    minHeight: 24,
+    borderWidth: RULE_W,
+    borderColor: FCN_TOKENS.rule,
+    borderRadius: 1.5,
+  },
 
-  // Mockup `.mgrid{flex:1; grid-auto-rows:1fr}`: the grid fills the measured
-  // box and its eight data rows divide the leftover height equally.
-  mgrid: { flexGrow: 1, flexDirection: 'column', borderLeftWidth: 0.5, borderLeftColor: FCN_TOKENS.rule },
+  // Mockup `.mgrid{flex:0 0 auto; grid-auto-rows:15.75pt}`: fixed rows; the
+  // Notes box below takes the leftover height.
+  mgrid: { flexGrow: 0, flexDirection: 'column', borderLeftWidth: RULE_W, borderLeftColor: FCN_TOKENS.rule },
   mgridHeadRow: { flexDirection: 'row' },
-  mgridRow: { flexDirection: 'row', flexGrow: 1 },
+  mgridRow: { flexDirection: 'row', height: MGRID_ROW },
   mgridTh: {
     flex: 1,
     minHeight: 13,
     paddingVertical: 2,
     paddingHorizontal: 4,
     backgroundColor: FCN_TOKENS.head,
-    borderRightWidth: 0.5,
+    borderRightWidth: RULE_W,
     borderRightColor: FCN_TOKENS.headrule,
-    borderBottomWidth: 0.5,
+    borderBottomWidth: RULE_W,
     borderBottomColor: FCN_TOKENS.head,
     alignItems: 'center',
     justifyContent: 'center',
@@ -336,28 +367,31 @@ export const fcnStyles = StyleSheet.create({
     flex: 1,
     paddingVertical: 1.0,
     paddingHorizontal: 4,
-    borderRightWidth: 0.5,
+    borderRightWidth: RULE_W,
     borderRightColor: FCN_TOKENS.rule,
-    borderBottomWidth: 0.5,
+    borderBottomWidth: RULE_W,
     borderBottomColor: FCN_TOKENS.rule,
     justifyContent: 'center',
   },
-  mgridRl: { backgroundColor: FCN_TOKENS.zebra },
   mgridRlCell: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-start' },
   mgridRlText: { ...FONT_BOLD, fontSize: CELL },
-  mgridW: { backgroundColor: FCN_TOKENS.write },
+  // `.mgrid .w{background:none}`
+  mgridW: {},
 
   // ---- page 2: .hdr2 / .fn-info / .hydbox / .foot ---------------------------
   hdr2: {
     flexDirection: 'row',
-    alignItems: 'center',
-    paddingBottom: 9,
+    // Mockup `.fn-hd`: the title starts at the row's top edge, not centred on
+    // the 50 pt mark; the row's height still comes from the mark.
+    alignItems: 'flex-start',
+    paddingBottom: 4,
     borderBottomWidth: 3,
     borderBottomColor: FCN_TOKENS.accent,
   },
   hdr2Logo: { marginRight: 12 },
-  hdr2Title: { ...FONT_HEADING_BOLD, fontSize: 17, lineHeight: 1.1, color: FCN_TOKENS.accent },
-  hdr2Sub: { fontSize: BODY, color: FCN_TOKENS.muted, marginTop: 2 },
+  hdr2Title: { ...FONT_HEADING_BOLD, fontSize: 17, lineHeight: 1.1, color: FCN_TOKENS.accent, marginTop: 2 },
+  // Mockup `.fn-hd`: title baseline 30.8, subtitle 54.9 — 24.1 pt apart.
+  hdr2Sub: { fontSize: BODY, color: FCN_TOKENS.muted, marginTop: 5 },
 
   fnInfo: {
     flexDirection: 'column',
@@ -368,13 +402,15 @@ export const fcnStyles = StyleSheet.create({
     paddingHorizontal: 10,
   },
   fnInfoRow: { flexDirection: 'row' },
-  fnInfoRowGap: { marginBottom: 5 },
+  // Mockup `.fn-info{gap:3pt}` with `.kv{min-height:11pt}`: the two rows sit
+  // 15.8 pt apart, not 10.
+  fnInfoRowGap: { marginBottom: 3 },
   fnInfoKv: { flex: 1, flexDirection: 'row', alignItems: 'flex-end' },
   fnInfoKvGap: { marginRight: 10 },
   fnInfoK: { ...FONT_BOLD, fontSize: BODY, lineHeight: 1, color: FCN_TOKENS.accent, marginRight: 3 },
-  fnInfoV: { fontSize: 10, lineHeight: 1 },
+  fnInfoV: { fontSize: 10, lineHeight: 1.2 },
 
-  hydbox: { borderWidth: 0.5, borderColor: FCN_TOKENS.rule, flexDirection: 'column' },
+  hydbox: { borderWidth: RULE_W, borderColor: FCN_TOKENS.rule, flexDirection: 'column' },
   hydTitle: {
     ...FONT_HEADING_BOLD,
     fontSize: 9.5,
@@ -383,21 +419,53 @@ export const fcnStyles = StyleSheet.create({
     paddingBottom: 2,
   },
   hydTitleRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' },
-  // Mockup `.hyd .cl`: 7.5 pt bold destructive, right of the chart heading.
-  hydCaption: {
-    ...FONT_BOLD,
-    fontSize: 7.5,
-    color: FCN_TOKENS.destructive,
-    paddingTop: 5,
+
+  // Mockup pass 5 `.hyd` 555x214 (plot 226 -> 166 pt): the 60 pt for the
+  // Today's Measurement box comes out of the chart, not the table or type.
+  // Mockup `.hyd`: the SVG sits ~11.5 pt below the card title (the title row is
+  // 12 pt of type, not a flush band), and the plot's own 14 pt top margin then
+  // puts the axis title at 181.6.
+  hydImage: { width: CONTENT_WIDTH - 1, height: HYD_HEIGHT, objectFit: 'contain', marginTop: 11.5 },
+  hydEmpty: { width: CONTENT_WIDTH - 1, height: HYD_HEIGHT, marginTop: 11.5 },
+
+  // ---- .tm (Today's Measurement) ----------------------------------------------
+  // Mockup `.tm-head`: title left, the 8 pt "Last recorded" label right, sitting
+  // on the title's baseline. react-pdf ignores `alignItems` for Text inside a row
+  // (measured: the label hugs the row's top edge) and a marginTop grows the row
+  // by the same amount, pushing the table down. So the label is taken out of
+  // flow: `top: 1.9` lands it on the mockup's baseline within 0.05 pt at zero
+  // height cost, and left:0/right:0 keeps the box's right edge instead of
+  // wrapping. Verified: title 392.12 (mockup 392.04), label 394.02 (394.06),
+  // right edge 575.0 (575.3), table header 460.02 (459.8).
+  tmHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
+  tmPrev: { ...FONT_BOLD, fontSize: 8, color: FCN_TOKENS.muted, textAlign: 'right', position: 'absolute', left: 0, right: 0, top: 1.9 },
+  tm: {
+    borderWidth: 1,
+    borderColor: FCN_TOKENS.accent,
+    borderRadius: 2,
     paddingHorizontal: 8,
-    paddingBottom: 2,
+    paddingBottom: 5,
+    // color-mix(--fn-accent 7%, --paper)
+    backgroundColor: '#eef3f7',
   },
-  hydImage: { width: CONTENT_WIDTH - 1, height: 274, objectFit: 'contain' },
-  hydEmpty: { width: CONTENT_WIDTH - 1, height: 274 },
+  tmTitle: { ...FONT_HEADING_BOLD, fontSize: 9.5, color: FCN_TOKENS.accent },
+  tmSub: { fontSize: 8, color: FCN_TOKENS.muted, marginTop: 0.5 },
+  tmLine: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    height: 16,
+    marginTop: 3,
+    borderBottomWidth: RULE_W,
+    borderBottomColor: FCN_TOKENS.accent,
+  },
+  tmLabel: { fontSize: 8, color: FCN_TOKENS.muted, paddingBottom: 1.5 },
+  // `.tm-line .d{flex:0 0 50%}`: half the write line, then the 20 pt gap.
+  tmDateCell: { width: '50%', marginRight: 20 },
+  tmUnit: { marginLeft: 'auto' },
 
   foot: {
     marginTop: 'auto',
-    borderTopWidth: 0.5,
+    borderTopWidth: RULE_W,
     borderTopColor: FCN_TOKENS.rule,
     paddingTop: 8,
     flexDirection: 'column',
@@ -418,7 +486,8 @@ export const fcnStyles = StyleSheet.create({
   qrUrl: { fontSize: CELL, color: FCN_TOKENS.accent },
   ask: { flex: 1, alignItems: 'flex-end' },
   askQ: { ...FONT_BOLD, fontSize: CELL, marginBottom: 2 },
-  askLine: { fontSize: 7, color: FCN_TOKENS.muted, lineHeight: 1.2 },
+  // Mockup `.ask{gap:1.5pt}`: 7 pt lines set 12.2 pt apart.
+  askLine: { fontSize: 7, color: FCN_TOKENS.muted, lineHeight: 1.5, marginTop: 1.5 },
   emails: { flexDirection: 'row', justifyContent: 'space-between' },
   emailText: { fontSize: 7, color: FCN_TOKENS.muted },
 })

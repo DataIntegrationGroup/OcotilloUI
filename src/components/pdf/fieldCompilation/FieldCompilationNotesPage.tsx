@@ -9,7 +9,13 @@ import type { SensorDeploymentRow } from '@/utils'
 import { sanitizeContacts } from '@/utils'
 import { formatPhone } from '@/utils/FormatPhone'
 import { buildWeaverLocationUrl } from '@/utils/wellPublicUrls'
-import { FCN_TOKENS, FONT, FONT_BOLD, RULE_PITCH, fcnStyles as s } from './styles'
+import {
+  FCN_TOKENS,
+  FONT,
+  FONT_BOLD,
+  RULE_PITCH,
+  fcnStyles as s,
+} from './styles'
 
 type PdfStyle = NonNullable<ComponentProps<typeof View>['style']>
 
@@ -174,7 +180,7 @@ const Band = ({ children, type }: { children: ReactNode; type?: 'site' | 'previs
   <Text style={type === 'previsit' ? [s.band, s.preVisitBand] : s.band}>{children}</Text>
 )
 
-type Col = { label: string; key: string; num?: boolean; tint?: 'stat' | 'note'; flex?: number }
+type Col = { label: string; key: string; num?: boolean; flex?: number }
 
 const Tbl = ({ cols, rows, style }: { cols: Col[]; rows: Row[]; style?: PdfStyle }) => {
   // Mockup tables are CSS grids: tracks are exact fr shares of the row width.
@@ -208,8 +214,6 @@ const Tbl = ({ cols, rows, style }: { cols: Col[]; rows: Row[]; style?: PdfStyle
       <View key={r} style={s.tblRow} wrap={false}>
         {cols.map((c) => {
           const cell: PdfStyle[] = [s.td]
-          if (r % 2 === 1) cell.push(s.z)
-          if (c.tint) cell.push(s[c.tint])
           return (
             <View
               key={c.key}
@@ -225,13 +229,25 @@ const Tbl = ({ cols, rows, style }: { cols: Col[]; rows: Row[]; style?: PdfStyle
   )
 }
 
-const RuledField = ({ label, value, lines }: { label: string; value: string; lines: number }) => (
+/**
+ * Mockup `.ruled-field`: 74 pt label beside a text area. Pass 4/5 (Liz,
+ * 2026-11-30) dropped the writing rules: `plain` is text only, `boxed` is the
+ * Pre-Visit write-in box (`.rule-area.boxed.plain`, .75 pt, 1.5 pt radius).
+ */
+const RuledField = ({
+  label,
+  value,
+  lines,
+  boxed,
+}: {
+  label: string
+  value: string
+  lines: number
+  boxed?: boolean
+}) => (
   <View style={s.ruledField} wrap={false}>
     <Text style={s.ruledLabel}>{label}</Text>
-    <View style={[s.ruledArea, { minHeight: lines * RULE_PITCH }]}>
-      {Array.from({ length: 14 }).map((_, i) => (
-        <View key={i} style={[s.ruledLine, { top: (i + 1) * RULE_PITCH - 0.5 }]} />
-      ))}
+    <View style={[s.ruledArea, boxed ? s.ruledBoxed : {}, { minHeight: lines * RULE_PITCH }]}>
       <Text style={s.ruledText}>{value}</Text>
     </View>
   </View>
@@ -252,23 +268,25 @@ const Ident = ({ well, mapsQrDataUrl }: { well: IWell; mapsQrDataUrl?: string | 
     props?.utm_coordinates ?? {}
   const coords = well.current_location?.geometry?.coordinates as [number, number, number] | undefined
 
-  // Mockup `.ident-grid`: three equal tracks filled row-major, Site Name spanning
-  // the full width; `.idqr` (52 pt Google Maps QR) sits to the right of the grid.
+  // Mockup pass 5 `.ident-grid` (three equal tracks, row-major): Point ID |
+  // Site Name (span 2); Easting | Northing | Elevation; Longitude | Latitude.
+  // `.idqr` (52 pt Google Maps QR) sits to the right of the grid.
   return (
     <View style={s.ident}>
       <View style={s.identGrid}>
         <View style={[s.identRow, s.identRowGap]}>
           <Kv k="Point ID" v={text(well.name)} style={[s.identCol, s.identColGap]} />
-          <Kv k="Easting" v={plainInt(utm.easting)} style={[s.identCol, s.identColGap]} />
-          <Kv k="Northing" v={plainInt(utm.northing)} style={s.identCol} />
+          <Kv k="Site Name" v={siteNameOf(well)} style={s.identSpan2} />
         </View>
         <View style={[s.identRow, s.identRowGap]}>
-          <Kv k="Site Name" v={siteNameOf(well)} style={s.identCol} />
+          <Kv k="Easting" v={plainInt(utm.easting)} style={[s.identCol, s.identColGap]} />
+          <Kv k="Northing" v={plainInt(utm.northing)} style={[s.identCol, s.identColGap]} />
+          <Kv k="Elevation (ft)" v={grouped(props?.elevation)} style={s.identCol} />
         </View>
         <View style={s.identRow}>
-          <Kv k="Elevation (ft)" v={grouped(props?.elevation)} style={[s.identCol, s.identColGap]} />
           <Kv k="Longitude" v={coords ? coords[0].toFixed(5) : ''} style={[s.identCol, s.identColGap]} />
-          <Kv k="Latitude" v={coords ? coords[1].toFixed(5) : ''} style={s.identCol} />
+          <Kv k="Latitude" v={coords ? coords[1].toFixed(5) : ''} style={[s.identCol, s.identColGap]} />
+          <View style={s.identCol} />
         </View>
       </View>
       {mapsQrDataUrl ? <Image src={mapsQrDataUrl} style={s.idqr} /> : null}
@@ -299,16 +317,25 @@ const RuledBlocks = ({ well }: { well: IWell }) => (
     {/* No Pre-Visit note type exists in the backend yet, so this field prints
         blank by design — it is where pre-visit notes will go once recorded
         (Rob, 2026-11-22). */}
-    <RuledField label="Pre-Visit Notes" value="" lines={3} />
+    <RuledField label="Pre-Visit Notes" value="" lines={3} boxed />
     <RuledField label="Location Notes" value={locationNotesOfType(well, 'General')} lines={3} />
     <RuledField label="Directions" value={locationNotesOfType(well, 'Directions')} lines={3} />
     <RuledField label="MP Description" value={text(well.measuring_point_description)} lines={2} />
+    {/* Mockup pass 7 `.rf-pair`: the pair returns under MP Description as label
+        + value with no writing rule (pass 5 read Liz's note as "drop the
+        fields"; she meant the rules). Page 2's info band keeps its own copy. */}
     <View style={s.rfPair}>
-      <View style={s.rfPairCellLeft}>
-        <RuledField label={`Well Depth (${unitOf(well.well_depth_unit)})`} value={fixed(well.well_depth)} lines={1} />
+      <View style={[s.ruledField, s.rfPairCellLeft]}>
+        <Text style={s.ruledLabel}>Well Depth (ft)</Text>
+        <View style={[s.ruledArea, { minHeight: RULE_PITCH }]}>
+          <Text style={s.ruledText}>{fixed(well.well_depth)}</Text>
+        </View>
       </View>
-      <View style={s.rfPairCellRight}>
-        <RuledField label={`MP Height (${unitOf(well.measuring_point_height_unit)})`} value={fixed(well.measuring_point_height)} lines={1} />
+      <View style={[s.ruledField, s.rfPairCellRight]}>
+        <Text style={s.ruledLabel}>MP Height (ft)</Text>
+        <View style={[s.ruledArea, { minHeight: RULE_PITCH }]}>
+          <Text style={s.ruledText}>{fixed(well.measuring_point_height)}</Text>
+        </View>
       </View>
     </View>
   </>
@@ -318,19 +345,20 @@ const Photos = ({ images }: { images: BaseRecord[] }) => (
   <View style={s.photos}>
     {(images as AssetLike[]).map((asset, i) => {
       const name = text(asset?.name)
-      const label = text(asset?.label)
       return (
         <View key={asset?.id ?? i} style={s.photo} wrap={false}>
           <View style={s.photoFrame}>
             <Image src={asset.signed_url ?? undefined} style={s.photoImage} />
           </View>
           <View style={s.capCol}>
-            <Text style={s.cap}>{label && label !== name ? label : ''}</Text>
+            {/* Mockup pass 8: the file name stands in as the caption until Liz
+                supplies real ones ("file name for now - caption eventually"). */}
+            <Text style={s.cap}>{name}</Text>
           </View>
         </View>
       )
     })}
-    {images.length > 0 ? <Text style={s.stackcap}>Top 3 photos shown</Text> : null}
+    {images.length > 0 ? <Text style={s.stackcap}>Most recently updated photos</Text> : null}
   </View>
 )
 
@@ -340,19 +368,22 @@ const LAST_COLS: Col[] = [
   { key: 'date', label: 'Date', flex: 0.9 },
   { key: 'dtw', label: 'DTW Below MP (ft)', num: true, flex: 1.1 },
   { key: 'method', label: 'Method', flex: 0.8 },
-  { key: 'status', label: 'Level Status', tint: 'stat', flex: 0.9 },
+  { key: 'status', label: 'Level Status', flex: 0.9 },
   { key: 'staff', label: 'Staff', flex: 0.7 },
-  { key: 'siteNotes', label: 'Site Notes', flex: 2.4, tint: 'note' },
+  { key: 'siteNotes', label: 'Site Notes', flex: 2.4 },
 ]
 
+// Mockup pass 7 `.tbl` grid for installed equipment: 1.08 1.02 1.02 1.21 1.18
+// 1.02 .87 fr. The proportions are what keep "Cable Length (ft)" and
+// "Rec Interval (hr)" on one header line while the notes column still wraps.
 const EQUIP_COLS: Col[] = [
-  { key: 'type', label: 'Equipment Type' },
-  { key: 'model', label: 'Model' },
-  { key: 'serial', label: 'Serial No' },
-  { key: 'cable', label: 'Cable Length (ft)', num: true },
-  { key: 'interval', label: 'Rec Interval (hr)', num: true },
-  { key: 'installed', label: 'Installed' },
-  { key: 'notes', label: 'Notes', tint: 'note' },
+  { key: 'type', label: 'Equipment Type', flex: 1.08 },
+  { key: 'model', label: 'Model', flex: 1.02 },
+  { key: 'serial', label: 'Serial No', flex: 1.02 },
+  { key: 'cable', label: 'Cable Length (ft)', num: true, flex: 1.21 },
+  { key: 'interval', label: 'Rec Interval (hr)', num: true, flex: 1.18 },
+  { key: 'installed', label: 'Installed', flex: 1.02 },
+  { key: 'notes', label: 'Notes', flex: 0.87 },
 ]
 
 /** 5a · Last Measurements — 6 columns with proportional Site Notes. */
@@ -383,9 +414,12 @@ const NewMeasurement = ({ previous }: { previous: string }) => (
       <Text style={s.nmBandPrev}>{previous}</Text>
     </View>
     <View style={s.nmbox}>
+      {/* Mockup pass 8: Date and Staff are single-line fields — the label sits
+          beside its write space instead of above it, and the continuous rule
+          under them is gone. The grid below takes the freed height. */}
       <View style={[s.wrow, s.nmItem]}>
-        <WCell label="Date (MM/DD/YYYY)" />
-        <WCell label="Staff" last />
+        <WInline label="Date (MM/DD/YYYY)" bare />
+        <WInline label="Staff" bare last />
       </View>
       <View style={[s.mgrid, s.nmItem]}>
         <View style={s.mgridHeadRow}>
@@ -400,7 +434,7 @@ const NewMeasurement = ({ previous }: { previous: string }) => (
         </View>
         {NM_ROWS.map((label) => (
           <View key={label} style={s.mgridRow}>
-            <View style={[s.mgridCell, s.mgridRl, s.mgridRlCell]}>
+            <View style={[s.mgridCell, s.mgridRlCell]}>
               <Text style={s.mgridRlText}>{label}</Text>
             </View>
             {[1, 2, 3, 4, 5].map((m) => (
@@ -409,46 +443,38 @@ const NewMeasurement = ({ previous }: { previous: string }) => (
           </View>
         ))}
       </View>
-      {/* Mockup: Method | Level Status inline rules, then General Notes on
-          its own ruled field below (two rows, not a 3-up row). */}
+      {/* Mockup: Method | Level Status inline rules, then `.nm-notes`: the
+          one expanding field, a plain box that takes the remaining height. */}
       <View style={[s.wrow, s.nmItem]}>
         <WInline label="Method" />
         <WInline label="Level Status" last />
       </View>
       <View style={s.gnField}>
-        <Text style={s.gnLabel}>General Notes</Text>
-        <View style={s.gnArea}>
-          <View style={s.gnLine} />
-          <View style={s.gnLine} />
-        </View>
+        <Text style={s.gnLabel}>Notes</Text>
+        <View style={s.gnArea} />
       </View>
     </View>
   </View>
 )
 
-const NM_ROWS = [
-  'Hold (ft)',
-  'Cut (ft)',
-  'Tape Correction (ft)',
-  'WL Below MP (ft)',
-  'MP Correction (ft)',
-  'DTW Below MP (ft)',
-  'DTW BGS (ft)',
-  'Time (24 h)',
-]
-
-const WCell = ({ label, tall, last }: { label: string; tall?: boolean; last?: boolean }) => (
-  <View style={last ? s.wcell : [s.wcell, s.wcellGap]}>
-    <Text style={s.wLabel}>{label}</Text>
-    <View style={tall ? [s.wbox, s.wboxTall] : s.wbox} />
-  </View>
-)
+// Mockup pass 5: five rows, Time first; the correction rows were removed.
+const NM_ROWS = ['Time (24 h)', 'Hold (ft)', 'Cut (ft)', 'DTW Below MP (ft)', 'DTW BGS (ft)']
 
 // Mockup `.wf.inl`: bold label with a 12 pt rule filling the rest of the cell.
-const WInline = ({ label, last }: { label: string; last?: boolean }) => (
-  <View style={last ? s.wInlineCell : [s.wInlineCell, s.wInlineGap]}>
+// `bare` is `.wbox.line.bare` — the label sits beside an empty 12 pt write space
+// with no rule of its own (pass 8 Date / Staff).
+const WInline = ({ label, last, bare }: { label: string; last?: boolean; bare?: boolean }) => (
+  <View
+    style={
+      bare
+        ? [s.wInlineCellBare, last ? {} : s.wInlineGap]
+        : last
+          ? s.wInlineCell
+          : [s.wInlineCell, s.wInlineGap]
+    }
+  >
     <Text style={s.wInlineLabel}>{label}</Text>
-    <View style={s.wRule} />
+    {bare ? <View style={s.wInlineBareBox} /> : <View style={s.wRule} />}
   </View>
 )
 
@@ -572,8 +598,8 @@ export const buildFieldSheetModel = ({
 
   // Page-2 chart caption: the newest reading, from the same rows as the table.
   const newestReading = ordered.find((o) => isNum(o.depth_to_water_bgs))
-  const mostRecent = newestReading
-    ? `Most recent: ${fixed(newestReading.depth_to_water_bgs)} ${unitOf(
+  const lastRecorded = newestReading
+    ? `Last recorded: ${fixed(newestReading.depth_to_water_bgs)} ${unitOf(
         (newestReading as { unit?: string | null }).unit
       )} (${formatSheetDate(newestReading.observation_datetime)})`
     : ''
@@ -597,7 +623,7 @@ export const buildFieldSheetModel = ({
     yearSpan,
     fieldStaff,
     depthUnit,
-    mostRecent,
+    lastRecorded,
     agencyPhone,
   }
 }
@@ -629,9 +655,10 @@ const InfoKv = ({ k, v, gap, flex }: { k: string; v: string; gap?: boolean; flex
 // Mockup `.tbl` grid is `1.1fr 1.4fr 1fr`; MP Height is a well attribute (header
 // + page-2 info block), not a per-reading column, so the table stays 3 columns.
 const READING_COLS: Col[] = [
-  { key: 'date', label: 'Date', flex: 1.1 },
-  { key: 'bgs', label: 'Depth to water below ground surface (ft)', num: true, flex: 1.4 },
-  { key: 'status', label: 'Level Status', tint: 'stat', flex: 1 },
+  // Mockup pass 5 `.tbl` grid: 0.6fr 0.95fr 1.85fr.
+  { key: 'date', label: 'Date', flex: 0.6 },
+  { key: 'bgs', label: 'Depth to water below ground surface (ft)', num: true, flex: 0.95 },
+  { key: 'status', label: 'Level Status', flex: 1.85 },
 ]
 
 const OwnerPage = ({
@@ -675,7 +702,7 @@ const OwnerPage = ({
       <View style={[s.fnInfo, s.p2Block]}>
         {/* Mockup `.fn-info .row`: 1.05fr 0.975fr 0.975fr tracks. OSE # has no
             backend field on this path, so it prints blank. */}
-        <View style={s.fnInfoRow}>
+        <View style={[s.fnInfoRow, s.fnInfoRowGap]}>
           <InfoKv k="Site Name" v={siteName} gap flex={1.05} />
           <InfoKv k="Well Depth" v={depth ? `${depth} ${unitOf(well.well_depth_unit)}` : ''} gap flex={0.975} />
           <InfoKv k="MP Height" v={mpHeight ? `${mpHeight} ${unitOf(well.measuring_point_height_unit)}` : ''} flex={0.975} />
@@ -687,12 +714,13 @@ const OwnerPage = ({
         </View>
       </View>
 
-      <View style={[s.hydbox, s.p2Block]} wrap={false}>
-        {/* Title left, "Most recent" right on the same line: selectable PDF
-            text from the table's data, not pixels in the chart PNG. */}
+      {/* Mockup `.hyd` → `.tm`: the two cards sit 2 pt apart, so the chart card
+          carries no bottom margin and the pass-8 SVG offset comes out of the
+          gap below it, not out of the page. */}
+      <View style={s.hydbox} wrap={false}>
+        {/* Chart title only — the mockup (pass 6 line 2162) carries only Depth to Water · 2018–2026 */}
         <View style={s.hydTitleRow}>
           <Text style={s.hydTitle}>{model.yearSpan ? `Depth to Water · ${model.yearSpan}` : 'Depth to Water'}</Text>
-          {model.mostRecent ? <Text style={s.hydCaption}>{model.mostRecent}</Text> : null}
         </View>
         {hydrographImage ? (
           <Image src={hydrographImage} style={s.hydImage} />
@@ -703,14 +731,36 @@ const OwnerPage = ({
         )}
       </View>
 
+      {/* Mockup pass 6 `.tm`: title row — Today's Measurement left, last recorded right */}
+      <View style={[s.tm, { marginBottom: 8.4 }]} wrap={false}>
+        <View style={s.tmHead}>
+          <Text style={s.tmTitle}>Today's Measurement</Text>
+          {model.lastRecorded ? <Text style={s.tmPrev}>{model.lastRecorded}</Text> : null}
+        </View>
+        <Text style={s.tmSub}>Your water level measured on this visit:</Text>
+        <View style={s.tmLine}>
+          {/* Mockup pass 8 `.tm-line .d{flex:0 0 50%}`: Date takes half the
+              write line, so Depth to water starts at the midpoint (Liz: "shift
+              DTW to make room for date"). */}
+          <View style={s.tmDateCell}>
+            <Text style={s.tmLabel}>Date:</Text>
+          </View>
+          <Text style={s.tmLabel}>Depth to water:</Text>
+          <Text style={[s.tmLabel, s.tmUnit]}>{model.depthUnit}</Text>
+        </View>
+      </View>
+
       <Tbl
         cols={READING_COLS.map((c) =>
           c.key === 'bgs' ? { ...c, label: `Depth to water below ground surface (${model.depthUnit})` } : c
         )}
         rows={model.readings}
-        style={s.p2Block}
+        style={[s.p2Block, { marginBottom: 6 }]}
       />
 
+      {/* Mockup `.foot`: 6 pt above the rule, and the block is bottom-pinned,
+          so the 14 pt the pass-8 chart added has to come out of the gap, not
+          the footer. */}
       <View style={s.foot} wrap={false}>
         <View style={s.footR1}>
           <View style={s.qrblk}>
@@ -725,17 +775,21 @@ const OwnerPage = ({
           <View style={s.ask}>
             <Text style={s.askQ}>For questions?</Text>
             <Text style={s.askLine}>New Mexico Bureau of Geology &amp; Mineral Resources</Text>
-            <Text style={s.askLine}>801 Leroy Place, Socorro, NM 87801</Text>
             {fieldStaff.name ? (
               <Text style={s.askLine}>
-                <Text style={s.k}>Field staff</Text>
+                <Text style={s.k}>Measured by</Text>
                 {`  ${fieldStaff.name}${fieldStaff.mobile ? ` · ${fieldStaff.mobile}` : ''}`}
               </Text>
             ) : null}
-            <Text style={s.askLine}>
-              <Text style={s.k}>24-hour line</Text>
-              {`  ${hotlinePhone || model.agencyPhone || FCN_HOTLINE_PHONE}`}
-            </Text>
+            {/* Mockup pass 7 drops the street address, and the 24-hour line only
+                prints when a caller supplies a real number — the placeholder
+                agency number no longer stands in for one. */}
+            {hotlinePhone ? (
+              <Text style={s.askLine}>
+                <Text style={s.k}>24-hour line</Text>
+                {`  ${hotlinePhone}`}
+              </Text>
+            ) : null}
           </View>
         </View>
         <View style={s.emails}>
