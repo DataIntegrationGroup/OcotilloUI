@@ -36,12 +36,15 @@ export const HydrographPngExporter = ({
   datasource,
   options,
   refreshKey,
+  visitYear,
   onPngReady,
   onError,
 }: {
   datasource: IHydrographDatasource[]
   options?: IHydrographOptions
   refreshKey?: string | number // bump to force re-render/export
+  /** Year the sheet documents; the print axis keeps one empty band past it. */
+  visitYear?: number
   onPngReady: (pngDataUrl: string) => void
   onError?: (message: string) => void
 }) => {
@@ -110,6 +113,7 @@ export const HydrographPngExporter = ({
         options={options}
         onChartReady={handleChartReady}
         printMode
+        printVisitYear={visitYear}
         sx={{
           width: HYDROGRAPH_EXPORT_WIDTH,
           height: HYDROGRAPH_EXPORT_HEIGHT,

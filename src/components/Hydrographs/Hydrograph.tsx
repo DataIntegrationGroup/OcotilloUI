@@ -39,11 +39,20 @@ interface HydrographProps {
   sx?: object
   chartStyle?: CSSProperties
   /**
-   * Field Compilation Notes print theme (PDF page 2): no zoom slider, line
-   * with hollow markers, last point red, rotated y title, mockup tokens.
-   * Only the ECharts option changes; data and the screen path are untouched.
+   * Field Compilation Notes print theme (PDF page 2): no zoom slider, mockup
+   * tokens, whole-year axis. Series keep the type the datasource declares, so
+   * a `scatter` series prints as one dot per manual visit with no line
+   * between visits (mockup pass 9). Only the ECharts option changes; data and
+   * the screen path are untouched.
    */
   printMode?: boolean
+  /**
+   * The year the sheet documents. The print axis keeps one empty band past it
+   * (`visitYear + 1`), so the gap between the newest reading and this month's
+   * entry stays visible — `lastReadingYear + 1` would clip that band whenever
+   * the newest reading is from an earlier year.
+   */
+  printVisitYear?: number
 }
 
 /** Mockup tokens (field-notes-mockup.html `.hyd`), in canvas px at 2 px/pt. */
@@ -76,6 +85,7 @@ export const Hydrograph = forwardRef<HydrographHandle, HydrographProps>(
       sx,
       chartStyle,
       printMode = false,
+      printVisitYear,
     },
     ref
   ) => {
@@ -171,10 +181,10 @@ export const Hydrograph = forwardRef<HydrographHandle, HydrographProps>(
       if (printMode) {
         const k = PRINT.scale
         const primary = chartData.dataset[0]?.source ?? []
-        // Mockup pass 8: the x axis frames whole years — Jan 1 of the first
-        // reading's year through Jan 1 after the last one — so the newest
-        // reading sits inside the frame with room for the visit's entry and
-        // the year ticks land mid-band (2018 … 2026).
+        // Mockup pass 9: the axis frames whole years, from Jan 1 of the first
+        // reading's year through Jan 1 after the visit year, so the empty band
+        // between the newest reading and this month's entry stays in frame
+        // (six readings ending 2025-03-11 on a 2026 sheet print 2021 … 2027).
         const times = primary.map((row) => new Date(row[0] as Date).getTime())
         const values = primary
           .map((row) => Number(row[1]))
@@ -182,8 +192,13 @@ export const Hydrograph = forwardRef<HydrographHandle, HydrographProps>(
         const hasData = times.length > 0 && values.length > 0
         const firstYear = hasData ? new Date(Math.min(...times)).getFullYear() : 0
         const lastYear = hasData ? new Date(Math.max(...times)).getFullYear() : 0
+        const visitYear =
+          printVisitYear && Number.isFinite(printVisitYear)
+            ? printVisitYear
+            : lastYear
+        const frameEndYear = Math.max(lastYear + 1, visitYear + 1)
         const xMin = hasData ? new Date(firstYear, 0, 1).getTime() : undefined
-        const xMax = hasData ? new Date(lastYear + 1, 0, 1).getTime() : undefined
+        const xMax = hasData ? new Date(frameEndYear, 0, 1).getTime() : undefined
         // Half a unit of margin beyond the rounded bounds: 37.6…39.71 prints
         // 37.0…40.5 in 0.5 steps, which is what the mockup's tick column shows.
         const step = 0.5
@@ -198,21 +213,26 @@ export const Hydrograph = forwardRef<HydrographHandle, HydrographProps>(
           backgroundColor: PRINT.paper,
           dataset: chartData.dataset,
           series: [
-            ...chartData.series.map((series) => ({
-              ...series,
-              type: 'line',
-              showSymbol: true,
-              symbol: 'circle',
-              symbolSize: 4.4 * k,
-              lineStyle: { color: PRINT.accent, width: 1.25 * k },
-              itemStyle: {
-                color: PRINT.paper,
-                borderColor: PRINT.accent,
-                borderWidth: 1 * k,
-              },
-            })),
-            // Pass 8: the newest reading keeps a normal dot — the red
-            // "Most recent" scatter is gone.
+            // Pass 9: one dot per manual visit — the datasource's `scatter`
+            // style survives into print (no line between visits). A line
+            // series keeps its stroke; the newest reading is a normal dot.
+            ...chartData.series.map((series) => {
+              const scatter = series.type === 'scatter'
+              return {
+                ...series,
+                showSymbol: true,
+                symbol: 'circle',
+                symbolSize: 4.4 * k,
+                ...(scatter
+                  ? {}
+                  : { lineStyle: { color: PRINT.accent, width: 1.25 * k } }),
+                itemStyle: {
+                  color: PRINT.paper,
+                  borderColor: PRINT.accent,
+                  borderWidth: 1 * k,
+                },
+              }
+            }),
           ],
           // Mockup `.hyd`: the plot is a bordered #fbfcfd card, so the frame
           // comes from the grid and the axes drop their own lines.
@@ -249,7 +269,7 @@ export const Hydrograph = forwardRef<HydrographHandle, HydrographProps>(
             min: xMin,
             max: xMax,
             axisTick: { show: false },
-            splitNumber: hasData ? lastYear - firstYear + 1 : 5,
+            splitNumber: hasData ? frameEndYear - firstYear : 5,
             minInterval: 365 * 24 * 60 * 60 * 1000,
             // Year labels come from the category axis below, which centres each
             // one in its band (mockup `.hyd` x ticks sit mid-year, not on the
@@ -264,8 +284,12 @@ export const Hydrograph = forwardRef<HydrographHandle, HydrographProps>(
             // so each year sits in the middle of its band.
             {
               type: 'category',
+              // One band per year through the visit year, so the empty band
+              // past the newest reading keeps its year tick.
               data: hasData
-                ? Array.from({ length: lastYear - firstYear + 1 }, (_, i) => String(firstYear + i))
+                ? Array.from({ length: frameEndYear - firstYear }, (_, i) =>
+                    String(firstYear + i)
+                  )
                 : [],
               boundaryGap: true,
               position: 'bottom',
@@ -355,6 +379,7 @@ export const Hydrograph = forwardRef<HydrographHandle, HydrographProps>(
       options,
       theme,
       printMode,
+      printVisitYear,
       xAxisMax,
     ])
 

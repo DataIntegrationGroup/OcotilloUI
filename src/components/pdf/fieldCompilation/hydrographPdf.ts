@@ -64,6 +64,7 @@ class HydrographErrorBoundary extends Component<
 type Job = {
   key: number
   series: IHydrographDatasource[]
+  visitYear: number
   settle: (result: HydrographPdfResult) => void
 }
 
@@ -84,7 +85,11 @@ export const useHydrographPdf = () => {
   )
 
   const build = useCallback(
-    (series: IHydrographDatasource[]): Promise<HydrographPdfResult> => {
+    (
+      series: IHydrographDatasource[],
+      /** Year the sheet documents (defaults to today's); frames the print axis. */
+      visitYear: number = new Date().getFullYear()
+    ): Promise<HydrographPdfResult> => {
       current.current?.settle({ ok: false, error: 'superseded' })
       if (!series.length || !series.some((s) => s.data?.length)) {
         return Promise.resolve({ ok: false, error: 'no-data' })
@@ -94,6 +99,7 @@ export const useHydrographPdf = () => {
         const next: Job = {
           key: Date.now() + Math.random(),
           series,
+          visitYear,
           settle: (result) => {
             if (current.current !== next) return
             current.current = null
@@ -124,6 +130,7 @@ export const useHydrographPdf = () => {
         createElement(HydrographPngExporter, {
           datasource: job.series,
           options: FIELD_SHEET_HYDROGRAPH_OPTIONS,
+          visitYear: job.visitYear,
           refreshKey: job.key,
           onPngReady: (dataUrl: string) => job.settle({ ok: true, dataUrl }),
           onError: (message: string) =>
