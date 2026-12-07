@@ -7,8 +7,9 @@ import {
   waitFor,
   within,
 } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { IWell } from '@/interfaces/ocotillo'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { IContact, IWell } from '@/interfaces/ocotillo'
+import { sanitizeContacts } from '@/utils/accessControl'
 
 const mockedGo = vi.fn()
 const mockedNotify = vi.fn()
@@ -30,6 +31,14 @@ const mockedGetOne = vi.fn()
 const mockedGetList = vi.fn()
 const mockedCustom = vi.fn()
 const hydrographExport = { mode: 'ready' as 'ready' | 'silent' }
+// Well details (field events) drive the sheet's rows and chart series; leave
+// it undefined except where a test supplies them.
+const fcnDetails = vi.hoisted(() => ({ events: undefined as unknown }))
+vi.mock('@/hooks/useWellDetails', () => ({
+  useWellDetails: () => ({
+    data: fcnDetails.events ? { field_events: fcnDetails.events } : undefined,
+  }),
+}))
 
 vi.mock('@refinedev/core', async () => {
   const actual =
@@ -66,9 +75,14 @@ vi.mock('@/components', () => ({
 vi.mock('@/components/HydrographPngExporter', async () => {
   const { useEffect } = await vi.importActual<typeof import('react')>('react')
   return {
-    HydrographPngExporter: ({ onPngReady }: { onPngReady: (png: string) => void }) => {
+    HydrographPngExporter: ({
+      onPngReady,
+    }: {
+      onPngReady: (png: string) => void
+    }) => {
       useEffect(() => {
-        if (hydrographExport.mode === 'ready') onPngReady('data:image/png;base64,HYD')
+        if (hydrographExport.mode === 'ready')
+          onPngReady('data:image/png;base64,HYD')
         // once per mounted job, like the real `finished` signal
       }, [])
       return null
@@ -202,6 +216,7 @@ describe('WellPDFActionsButton report type select', () => {
       isLoading: false,
       canManageAmp: true,
       canViewConfidential: true,
+      canViewAmp: true,
       canEditAmp: true,
     })
     mockedUseWellChemistryReport.mockReturnValue({
@@ -232,6 +247,7 @@ describe('WellPDFActionsButton report type select', () => {
       isLoading: false,
       canManageAmp: false,
       canViewConfidential: false,
+      canViewAmp: true,
       canEditAmp: false,
     })
 
@@ -253,6 +269,7 @@ describe('WellPDFActionsButton report type select', () => {
       isLoading: false,
       canManageAmp: false,
       canViewConfidential: true,
+      canViewAmp: true,
       canEditAmp: true,
     })
 
@@ -268,18 +285,145 @@ describe('WellPDFActionsButton report type select', () => {
     expect(downloadButton()).toBeEnabled()
   })
 
-  it('holds both actions back from a viewer', () => {
+  // BDMS-1636 (ruling F): the field-sheet download and preview are no longer
+  // AMP-edit gated; a viewer can preview and download but cannot produce the
+  // chemistry report.
+  it('lets a viewer preview and download the field sheet, not produce chemistry', () => {
     mockedUseAccessCapabilities.mockReturnValue({
       isLoading: false,
       canManageAmp: false,
       canViewConfidential: false,
+      canViewAmp: true,
       canEditAmp: false,
     })
 
     renderGroup()
 
-    expect(previewButton()).toBeDisabled()
-    expect(downloadButton()).toBeDisabled()
+    expect(previewButton()).toBeEnabled()
+    expect(downloadButton()).toBeEnabled()
+
+    // Chemistry report option should not appear for non-editors.
+    const options = within(reportTypeSelect()).getAllByRole('option')
+    expect(options.map((option) => option.textContent)).toEqual(['Field sheet'])
+  })
+
+  describe('field-sheet download permissions (BDMS-1636)', () => {
+    const VIEWER = {
+      isLoading: false,
+      canManageAmp: false,
+      canViewAmp: true,
+      canEditAmp: false,
+      canViewConfidential: false,
+    }
+    const EDITOR = {
+      isLoading: false,
+      canManageAmp: false,
+      canViewAmp: true,
+      canEditAmp: true,
+      canViewConfidential: true,
+    }
+    const NO_ACCESS = {
+      isLoading: false,
+      canManageAmp: false,
+      canViewAmp: false,
+      canEditAmp: false,
+      canViewConfidential: false,
+    }
+    const sheetProps = () =>
+      (mockedPdf.mock.calls.at(-1)?.[0] as { props: Record<string, unknown> })
+        .props
+    const download = async () => {
+      await act(async () => {
+        fireEvent.click(downloadButton())
+      })
+    }
+
+    it('viewer without AMP edit: downloads the 2-page sheet, confidential contacts withheld', async () => {
+      mockedUseAccessCapabilities.mockReturnValue(VIEWER)
+      renderGroup()
+      expect(downloadButton()).toBeEnabled()
+      await download()
+      await waitFor(() => expect(mockedToBlob).toHaveBeenCalledTimes(1))
+      expect(sheetProps().includeOwnerPage).toBe(true)
+      expect(sheetProps().includeConfidentialContacts).toBe(false)
+    })
+
+    it('editor: downloads with confidential contacts included', async () => {
+      mockedUseAccessCapabilities.mockReturnValue(EDITOR)
+      renderGroup()
+      expect(previewButton()).toBeEnabled()
+      await download()
+      await waitFor(() => expect(mockedToBlob).toHaveBeenCalledTimes(1))
+      expect(sheetProps().includeOwnerPage).toBe(true)
+      expect(sheetProps().includeConfidentialContacts).toBe(true)
+    })
+
+    it('unauthorized (no AMP view role): both actions disabled and nothing is generated', async () => {
+      mockedUseAccessCapabilities.mockReturnValue(NO_ACCESS)
+      renderGroup()
+      expect(previewButton()).toBeDisabled()
+      expect(downloadButton()).toBeDisabled()
+      await download()
+      expect(mockedPdf).not.toHaveBeenCalled()
+      expect(mockedToBlob).not.toHaveBeenCalled()
+    })
+
+    it('confidential contact on the well: a viewer gets it masked, an editor gets it as stored', async () => {
+      const confidential = {
+        id: 9,
+        name: 'Private Owner',
+        role: 'Owner',
+        release_status: 'private',
+        // Methods carry their own release status (sanitizeContactMethods).
+        phones: [
+          {
+            phone_number: '5050000777',
+            phone_type: 'Primary',
+            release_status: 'private',
+          },
+        ],
+        emails: [{ email: 'owner@example.com', release_status: 'private' }],
+      } as unknown as IContact
+      const renderWith = () =>
+        render(
+          withQueryClient(
+            <TooltipProvider>
+              <WellPDFActionsButton
+                isPreviewLoading={false}
+                isDownloadLoading={false}
+                well={well}
+                observations={[]}
+                assets={[]}
+                contacts={[confidential]}
+              />
+            </TooltipProvider>
+          )
+        )
+
+      mockedUseAccessCapabilities.mockReturnValue(VIEWER)
+      const { unmount } = renderWith()
+      await download()
+      await waitFor(() => expect(mockedToBlob).toHaveBeenCalledTimes(1))
+      // The sheet sanitizes with this flag (buildFieldSheetModel -> sanitizeContacts).
+      expect(sheetProps().includeConfidentialContacts).toBe(false)
+      const [masked] = sanitizeContacts(
+        sheetProps().contacts as IContact[],
+        false
+      )
+      expect(masked.name).toBe('Confidential Contact')
+      expect(JSON.stringify(masked)).not.toContain('Private Owner')
+      expect(JSON.stringify(masked)).not.toContain('owner@example.com')
+      expect(JSON.stringify(masked)).not.toContain('5050000777')
+      unmount()
+
+      mockedUseAccessCapabilities.mockReturnValue(EDITOR)
+      renderWith()
+      await download()
+      await waitFor(() => expect(mockedToBlob).toHaveBeenCalledTimes(2))
+      expect(sheetProps().includeConfidentialContacts).toBe(true)
+      const [kept] = sanitizeContacts(sheetProps().contacts as IContact[], true)
+      expect(kept.name).toBe('Private Owner')
+    })
   })
 
   it('generates the field sheet while it is the selected type', async () => {
@@ -431,8 +575,20 @@ describe('WellPDFActionsButton report type select', () => {
 
   describe('field-sheet download carries real data', () => {
     const readings = [
-      { observation_datetime: '2026-10-21T17:00:00Z', value: 41.62, depth_to_water_bgs: 39.52, measuring_point_height: 2.1, sample_id: 102 },
-      { observation_datetime: '2026-04-14T17:00:00Z', value: 41.28, depth_to_water_bgs: 39.18, measuring_point_height: 2.1, sample_id: 101 },
+      {
+        observation_datetime: '2026-10-21T17:00:00Z',
+        value: 41.62,
+        depth_to_water_bgs: 39.52,
+        measuring_point_height: 2.1,
+        sample_id: 102,
+      },
+      {
+        observation_datetime: '2026-04-14T17:00:00Z',
+        value: 41.28,
+        depth_to_water_bgs: 39.18,
+        measuring_point_height: 2.1,
+        sample_id: 101,
+      },
     ]
     const samples: Record<number, object> = {
       101: { sample_method: 'Steel tape', contact: { name: 'Jordan Tate' } },
@@ -455,15 +611,47 @@ describe('WellPDFActionsButton report type select', () => {
         )
       )
 
-    const lastPdfProps = () => (mockedPdf.mock.calls.at(-1)?.[0] as { props: any }).props
+    const lastPdfProps = () =>
+      (mockedPdf.mock.calls.at(-1)?.[0] as { props: any }).props
+
+    const fieldEvent = (id: number, reading: (typeof readings)[number]) => ({
+      id,
+      event_date: reading.observation_datetime,
+      field_activities: [
+        {
+          id,
+          samples: [
+            {
+              id: reading.sample_id,
+              sample_date: reading.observation_datetime,
+              observations: [{ ...reading, sample_id: reading.sample_id }],
+            },
+          ],
+        },
+      ],
+    })
 
     beforeEach(() => {
       hydrographExport.mode = 'ready'
       mockedPdf.mockClear()
       mockedGetOne.mockReset()
-      mockedGetOne.mockImplementation(async ({ id }: { id: number }) => ({ data: samples[id] }))
-      // full history: what the chart series is built from
-      mockedGetList.mockResolvedValue({ data: readings, total: readings.length })
+      mockedGetOne.mockImplementation(async ({ id }: { id: number }) => ({
+        data: samples[id],
+      }))
+      // The sheet's rows and chart series come from the well's field events;
+      // no details means no chart (the caller still prints the passed rows).
+      fcnDetails.events = [
+        fieldEvent(1, readings[0]),
+        fieldEvent(2, readings[1]),
+      ]
+      mockedGetList.mockResolvedValue({
+        data: readings,
+        total: readings.length,
+      })
+    })
+
+    afterEach(() => {
+      fcnDetails.events = undefined
     })
 
     it('passes non-empty sample maps and the exported hydrograph to the sheet', async () => {
@@ -473,10 +661,19 @@ describe('WellPDFActionsButton report type select', () => {
       })
       await waitFor(() => expect(mockedToBlob).toHaveBeenCalled())
 
-      expect(mockedGetOne).toHaveBeenCalledWith({ resource: 'ocotillo.sample', id: 102 })
+      expect(mockedGetOne).toHaveBeenCalledWith({
+        resource: 'ocotillo.sample',
+        id: 102,
+      })
       const props = lastPdfProps()
-      expect(props.sampleMethodsBySampleId).toEqual({ 101: 'Steel tape', 102: 'Electric tape' })
-      expect(props.staffBySampleId).toEqual({ 101: 'Jordan Tate', 102: 'Ethan Mamer' })
+      expect(props.sampleMethodsBySampleId).toEqual({
+        101: 'Steel tape',
+        102: 'Electric tape',
+      })
+      expect(props.staffBySampleId).toEqual({
+        101: 'Jordan Tate',
+        102: 'Ethan Mamer',
+      })
       expect(props.hydrographImage).toBe('data:image/png;base64,HYD')
     })
 
@@ -493,7 +690,10 @@ describe('WellPDFActionsButton report type select', () => {
         })
         expect(mockedToBlob).toHaveBeenCalled()
         expect(lastPdfProps().hydrographImage).toBeNull()
-        expect(lastPdfProps().staffBySampleId).toEqual({ 101: 'Jordan Tate', 102: 'Ethan Mamer' })
+        expect(lastPdfProps().staffBySampleId).toEqual({
+          101: 'Jordan Tate',
+          102: 'Ethan Mamer',
+        })
       } finally {
         vi.useRealTimers()
       }

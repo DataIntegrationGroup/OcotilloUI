@@ -55,7 +55,6 @@ let BatchWellSheet: App['BatchWellSheet']
 
 const execAsync = promisify(exec)
 
-
 // ─── Fixture — the mockup's WL-0217 sample (OcotilloMockups/field-notes-mockup.html)
 //     so the render is directly comparable to the approved sheet. Fixture only:
 //     none of these values live in the document component.
@@ -68,15 +67,70 @@ const HYDROGRAPH_FALLBACK = fileURLToPath(
 )
 const RULINGS_DIR = '/tmp/fcn-rulings'
 
-/** FCN_HYDROGRAPH, else the newest captured print chart, else the fallback. */
+/**
+ * Resolve a print-mode hydrograph PNG for the render harness.
+ *
+ * Staleness rule: accept FCN_HYDROGRAPH explicitly; otherwise refuse unless
+ * the file is newer than every mtime under src/components/Hydrographs and
+ * src/pages/ocotillo/thing/hydrographDatasource.ts (i.e., a capture made
+ * after those components were last touched).  The offline fixture only
+ * serves as a non-print fallback — never as print evidence.
+ */
 const resolveHydrographPath = async (): Promise<string> => {
-  if (process.env.FCN_HYDROGRAPH) return process.env.FCN_HYDROGRAPH
-  const captured = (await fs.readdir(RULINGS_DIR).catch(() => [] as string[]))
-    .filter((f) => /^hydrograph-print-.*\.png$/.test(f))
-    .sort()
-  return captured.length
-    ? path.join(RULINGS_DIR, captured[captured.length - 1])
-    : HYDROGRAPH_FALLBACK
+  const envPath = process.env.FCN_HYDROGRAPH
+  if (envPath) return envPath
+
+  // Determine the newest mtime of components that change the chart output.
+  const componentFiles = [
+    '/Users/robbalch/workspace/repos/OcotilloUI/src/components/Hydrographs/Hydrograph.tsx',
+    '/Users/robbalch/workspace/repos/OcotilloUI/src/pages/ocotillo/thing/hydrographDatasource.ts',
+  ]
+  let newestComponentMtime = 0
+  for (const f of componentFiles) {
+    try {
+      const stat = await fs.stat(f)
+      newestComponentMtime = Math.max(newestComponentMtime, stat.mtimeMs)
+    } catch {
+      // missing file — don't block, but note it.
+    }
+  }
+
+  // Look for a capture newer than the component mtime.
+  const captured = (
+    await fs.readdir(RULINGS_DIR).catch(() => [] as string[])
+  ).filter((f) => /^hydrograph-print-.*\.png$/.test(f))
+
+  // Stat each candidate; keep only fresh ones.
+  const fresh: Array<{ name: string }> = []
+  for (const name of captured) {
+    const fullPath = path.join(RULINGS_DIR, name)
+    try {
+      const stat = await fs.stat(fullPath)
+      if (stat.mtimeMs >= newestComponentMtime) fresh.push({ name })
+    } catch {
+      // skip files that can't be read.
+    }
+  }
+
+  // Sort fresh captures by name (newest last), pick the latest.
+  const newest = [...fresh].sort((a, b) => a.name.localeCompare(b.name))?.pop()
+
+  if (newest) {
+    return path.join(RULINGS_DIR, newest.name)
+  }
+
+  // Stale capture exists — refuse to render with an old chart.
+  const staleName = captured.length
+    ? captured.sort()[captured.length - 1]
+    : '(none)'
+  const stalePath = path.join(RULINGS_DIR, staleName)
+  throw new Error(
+    `refusing stale hydrograph: ${staleName} ` +
+      `(mtime before last component change). ` +
+      `Pass FCN_HYDROGRAPH=<fresh.png> or delete stale captures. ` +
+      `To capture: visit /ocotillo/well/pdf-preview/<well-id> in the browser, ` +
+      `export the hydrograph PNG and place it in ${RULINGS_DIR}.`
+  )
 }
 
 const stamp = () => {
@@ -102,7 +156,10 @@ const makeContacts = (): IContact[] => [
     created_at: new Date('2026-01-01T00:00:00Z'),
     release_status: 'public',
     role: 'Owner',
-    phones: [phone(1, 'Primary', '5755550123'), phone(2, 'Mobile', '5755550187')],
+    phones: [
+      phone(1, 'Primary', '5755550123'),
+      phone(2, 'Mobile', '5755550187'),
+    ],
     emails: [],
   } as unknown as IContact,
 ]
@@ -161,12 +218,22 @@ const makeWell = (): IWell =>
         utm_coordinates: { easting: 721486, northing: 3798214 },
         elevation: 6948,
         notes: [
-          note(1, 'General', 'Well is inside a fenced enclosure 40 ft west of the stock tank: 6-in steel casing with locking cap, solar panel on the north side. Ranch dogs loose near the house; stay in the truck until someone comes out.'),
-          note(2, 'Directions', 'From Quemado, west on US-60 for 6.2 mi, left (south) on CR B-021. Continue 3.8 mi on graded dirt to the cattle guard, then right at the green ranch gate (chained, not locked). Two-track 0.6 mi to the windmill; high clearance after rain.'),
+          note(
+            1,
+            'General',
+            'Well is inside a fenced enclosure 40 ft west of the stock tank: 6-in steel casing with locking cap, solar panel on the north side. Ranch dogs loose near the house; stay in the truck until someone comes out.'
+          ),
+          note(
+            2,
+            'Directions',
+            'From Quemado, west on US-60 for 6.2 mi, left (south) on CR B-021. Continue 3.8 mi on graded dirt to the cattle guard, then right at the green ranch gate (chained, not locked). Two-track 0.6 mi to the windmill; high clearance after rain.'
+          ),
         ],
       },
     },
-    site_notes: [note(3, 'Site', 'Casing cap replaced 10/21; gate chain repaired.')],
+    site_notes: [
+      note(3, 'Site', 'Casing cap replaced 10/21; gate chain repaired.'),
+    ],
     notes: [],
     measuring_notes: [],
     measuring_point_description:
@@ -196,11 +263,24 @@ const makeAssets = () =>
 const NA = 'Water level not affected'
 const PUMPED = 'Site was pumped recently'
 const SERIES: Array<[string, number, string | null]> = [
-  ['2018-04-17', 37.9, NA], ['2018-10-23', 38.3, NA], ['2019-04-16', 37.6, NA], ['2019-10-22', 38.4, NA],
-  ['2020-04-21', 38.1, NA], ['2020-10-20', 38.9, NA], ['2021-04-20', 38.5, NA], ['2021-10-19', 39.0, NA],
-  ['2022-04-20', 38.6, NA], ['2022-10-19', 39.4, PUMPED], ['2023-04-18', 38.8, NA],
-  ['2023-10-24', 39.3, NA], ['2024-04-16', 38.9, NA], ['2024-10-15', 39.6, NA], ['2025-04-22', 38.94, NA],
-  ['2025-10-28', 39.71, PUMPED], ['2026-04-14', 39.18, NA], ['2026-10-21', 39.52, NA],
+  ['2018-04-17', 37.9, NA],
+  ['2018-10-23', 38.3, NA],
+  ['2019-04-16', 37.6, NA],
+  ['2019-10-22', 38.4, NA],
+  ['2020-04-21', 38.1, NA],
+  ['2020-10-20', 38.9, NA],
+  ['2021-04-20', 38.5, NA],
+  ['2021-10-19', 39.0, NA],
+  ['2022-04-20', 38.6, NA],
+  ['2022-10-19', 39.4, PUMPED],
+  ['2023-04-18', 38.8, NA],
+  ['2023-10-24', 39.3, NA],
+  ['2024-04-16', 38.9, NA],
+  ['2024-10-15', 39.6, NA],
+  ['2025-04-22', 38.94, NA],
+  ['2025-10-28', 39.71, PUMPED],
+  ['2026-04-14', 39.18, NA],
+  ['2026-10-21', 39.52, NA],
 ]
 
 const FIXTURE = process.env.FCN_FIXTURE ?? 'single'
@@ -219,7 +299,8 @@ const makeObservations = () =>
       value: bgs + 2.1,
       depth_to_water_bgs: bgs,
       measuring_point_height: newest && FIXTURE === 'no-mp' ? null : 2.1,
-      groundwater_level_reason: newest && FIXTURE === 'null-reason' ? null : status,
+      groundwater_level_reason:
+        newest && FIXTURE === 'null-reason' ? null : status,
       level_status: null,
       // only the two most recent readings carry a sample (method / staff lookups)
       sample_id: newest ? 102 : i === SERIES.length - 2 ? 101 : 1000 + i,
@@ -247,7 +328,11 @@ const makeFieldEvents = () =>
             samples: [
               {
                 id: observation.sample_id,
-                sample_method: newest ? 'Electric tape' : second ? 'Steel tape' : null,
+                sample_method: newest
+                  ? 'Electric tape'
+                  : second
+                    ? 'Steel tape'
+                    : null,
                 // Full names, not initials (mockup: history Staff shows names).
                 contact: newest
                   ? { name: 'Ethan Mamer' }
@@ -272,39 +357,38 @@ const makeModel = (well: IWell) =>
     history: makeObservations() as any,
   })
 
-const makeSensorDeployments = () =>
-  [
-    {
-      id: 1,
-      sensor_id: 31,
-      sensor_name: 'Level TROLL 400',
-      sensor_type: 'Pressure Transducer',
-      sensor_model: 'Level TROLL 400',
-      serial_no: '812447',
-      hanging_cable_length: 60,
-      recording_interval: 12,
-      recording_interval_units: 'hour',
-      recording_interval_display: '12 hour',
-      datetime_installed: '2022-06-09',
-      datetime_removed: null,
-      notes: 'Downloaded 10/21/2026; battery 88%',
-    },
-    {
-      id: 2,
-      sensor_id: 32,
-      sensor_name: 'Barologger 5',
-      sensor_type: 'Barometric Logger',
-      sensor_model: 'Barologger 5',
-      serial_no: '2094117',
-      hanging_cable_length: 3,
-      recording_interval: 12,
-      recording_interval_units: 'hour',
-      recording_interval_display: '12 hour',
-      datetime_installed: '2022-06-09',
-      datetime_removed: null,
-      notes: '',
-    },
-  ]
+const makeSensorDeployments = () => [
+  {
+    id: 1,
+    sensor_id: 31,
+    sensor_name: 'Level TROLL 400',
+    sensor_type: 'Pressure Transducer',
+    sensor_model: 'Level TROLL 400',
+    serial_no: '812447',
+    hanging_cable_length: 60,
+    recording_interval: 12,
+    recording_interval_units: 'hour',
+    recording_interval_display: '12 hour',
+    datetime_installed: '2022-06-09',
+    datetime_removed: null,
+    notes: 'Downloaded 10/21/2026; battery 88%',
+  },
+  {
+    id: 2,
+    sensor_id: 32,
+    sensor_name: 'Barologger 5',
+    sensor_type: 'Barometric Logger',
+    sensor_model: 'Barologger 5',
+    serial_no: '2094117',
+    hanging_cable_length: 3,
+    recording_interval: 12,
+    recording_interval_units: 'hour',
+    recording_interval_display: '12 hour',
+    datetime_installed: '2022-06-09',
+    datetime_removed: null,
+    notes: '',
+  },
+]
 
 async function main(): Promise<void> {
   if (!(import.meta as { env?: unknown }).env && !process.env.FCN_VITE_NODE) {
@@ -312,7 +396,11 @@ async function main(): Promise<void> {
     const run = spawnSync(
       path.join(root, 'node_modules/.bin/vite-node'),
       [fileURLToPath(import.meta.url), ...process.argv.slice(2)],
-      { stdio: 'inherit', cwd: root, env: { ...process.env, FCN_VITE_NODE: '1' } }
+      {
+        stdio: 'inherit',
+        cwd: root,
+        env: { ...process.env, FCN_VITE_NODE: '1' },
+      }
     )
     process.exit(run.status ?? 1)
   }
@@ -365,6 +453,8 @@ async function main(): Promise<void> {
           observations: [],
           sensorDeployments: [],
           hydrographImage: null,
+          // Single-well surface: owner page on, as the callers pass it.
+          includeOwnerPage: true,
         }
       : {
           well: makeWell(),
@@ -377,19 +467,30 @@ async function main(): Promise<void> {
           hydrographImage: hydrograph,
           sampleMethodsBySampleId: { 101: 'Steel tape', 102: 'Electric tape' },
           qrDataUrl: (await buildWeaverQrDataUrl(makeWell().name)) ?? undefined,
-          mapsQrDataUrl: (await buildWellMapsQrDataUrl(makeWell())) ?? undefined,
+          mapsQrDataUrl:
+            (await buildWellMapsQrDataUrl(makeWell())) ?? undefined,
           fieldStaffContact: makeFieldStaff(),
           // Single-well preview/download: owner leave-behind on by default.
-          includeOwnerPage: process.env.FCN_OWNER_PAGE === '0' ? false : undefined,
+          includeOwnerPage: process.env.FCN_OWNER_PAGE !== '0',
         }) as any
   )
 
   // FCN_FIXTURE=batch mirrors well-batch-export.tsx: two wells, standalone={false},
   // inside one OcotilloDocument; batch passes staffBySampleId, not row staff.
+  const batchWells = [makeWell(), { ...makeWell(), id: 218, name: 'WL-0218' }]
+  // Page-2 Weaver QR per well, as well-batch-export.tsx builds it.
+  const weaverQr: Record<string, string | undefined> = Object.fromEntries(
+    await Promise.all(
+      batchWells.map(
+        async (w) =>
+          [w.name, (await buildWeaverQrDataUrl(w.name)) ?? undefined] as const
+      )
+    )
+  )
   const batchDoc = createElement(
     OcotilloDocument,
     { title: 'batch', subject: 'Batch Well Field Data Report' },
-    ...[makeWell(), { ...makeWell(), id: 218, name: 'WL-0218' }].map((well) =>
+    ...batchWells.map((well) =>
       createElement(BatchWellSheet, {
         key: well.id,
         // Same surface well-batch-export.tsx renders: the sheet's own adapter,
@@ -406,6 +507,7 @@ async function main(): Promise<void> {
           chartSeries: [],
         },
         hydrographImage: hydrograph,
+        qrDataUrl: weaverQr[well.name],
         // Batch: owner page off by default, switchable per the mockup.
         includeOwnerPage: process.env.FCN_OWNER_PAGE === '1',
         includeConfidentialContacts: true,
@@ -429,13 +531,19 @@ async function main(): Promise<void> {
     // Clear rasters left by an earlier render of the same base: a stale -p3.png
     // made the printed page count disagree with pdfinfo.
     for (const stale of await fs.readdir(path.dirname(outPath))) {
-      if (stale.startsWith(path.basename(base) + '-p') && stale.endsWith('.png')) {
+      if (
+        stale.startsWith(path.basename(base) + '-p') &&
+        stale.endsWith('.png')
+      ) {
         await fs.unlink(path.join(path.dirname(outPath), stale))
       }
     }
     await execAsync(`pdftoppm -png -r 96 -sep "" "${outPath}" "${base}-p"`)
     const pngs = (await fs.readdir(path.dirname(outPath)))
-      .filter((name) => name.startsWith(path.basename(base) + '-p') && name.endsWith('.png'))
+      .filter(
+        (name) =>
+          name.startsWith(path.basename(base) + '-p') && name.endsWith('.png')
+      )
       .sort()
     console.log(`Rasterised ${pngs.length} page(s): ${pngs.join(', ')}`)
   }

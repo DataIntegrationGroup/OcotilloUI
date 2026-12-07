@@ -1,4 +1,4 @@
-import { Image, Page, Path, Rect, Svg, Text, View } from '@react-pdf/renderer'
+import { Image, Page, Text, View } from '@react-pdf/renderer'
 import type { BaseRecord } from '@refinedev/core'
 import { ComponentProps, ReactNode } from 'react'
 import { APP_TIMEZONE } from '@/config/time'
@@ -7,15 +7,21 @@ import { levelStatusOf, yearSpanOf } from '@/hooks/useWellCompilationData'
 import type { IContact, IObservation, IWell } from '@/interfaces/ocotillo'
 import type { SensorDeploymentRow } from '@/utils'
 import { sanitizeContacts } from '@/utils'
-import { formatPhone } from '@/utils/FormatPhone'
-import { buildWeaverLocationUrl } from '@/utils/wellPublicUrls'
+import { EQUIP_COLS, LAST_COLS } from './columns'
+import { FieldCompilationNotesLeaveBehindPage } from './FieldCompilationNotesLeaveBehindPage'
+import { NoteSection } from './NoteSection'
+import { PdfTable as Tbl } from './PdfTable'
 import {
-  FCN_TOKENS,
-  FONT,
-  FONT_BOLD,
-  RULE_PITCH,
-  fcnStyles as s,
-} from './styles'
+  emailOf,
+  fixed,
+  isNum,
+  mobileOf,
+  phoneOf,
+  siteNameOf,
+  text,
+  unitOf,
+} from './sheetFormat'
+import { FCN_TOKENS, fcnStyles as s } from './styles'
 
 type PdfStyle = NonNullable<ComponentProps<typeof View>['style']>
 
@@ -37,6 +43,8 @@ type AssetLike = {
 type Row = Record<string, string>
 
 // ─── Formatting helpers ─────────────────────────────────────────────────────
+
+export { FCN_TEAM_EMAIL, unitOf } from './sheetFormat'
 
 const DATE_ONLY = /^(\d{4})-(\d{2})-(\d{2})$/
 
@@ -60,9 +68,7 @@ export const formatSheetDate = (value: string | Date | null | undefined): string
   }).format(d)
 }
 
-const isNum = (v: unknown): v is number => typeof v === 'number' && !Number.isNaN(v)
 
-const fixed = (v: unknown, digits = 2): string => (isNum(v) ? v.toFixed(digits) : '')
 
 const grouped = (v: unknown): string => {
   if (!isNum(v)) return ''
@@ -72,49 +78,6 @@ const grouped = (v: unknown): string => {
 
 const plainInt = (v: unknown): string => (isNum(v) ? v.toFixed(0) : '')
 
-/**
- * Bureau 24-hour line. No API field carries it yet, so this is the placeholder
- * the sheet prints; the real number is expected to come from the database
- * (Rob, 2026-11-22). Callers can override with the `hotlinePhone` prop.
- */
-export const FCN_HOTLINE_PHONE = '(575) 555-0199'
-
-/**
- * Unit as printed: the source record's `*_unit` / `unit`, normalized
- * (`ftbgs` is still feet), falling back to 'ft' when the record has none.
- */
-export const unitOf = (unit: string | null | undefined): string => {
-  const u = (unit ?? '').trim()
-  if (!u) return 'ft'
-  if (/^(ft|feet|foot|ftbgs)$/i.test(u)) return 'ft'
-  if (/^(m|meters?|metres?)$/i.test(u)) return 'm'
-  return u
-}
-
-/** Team / data-research address on page 2 — a fixed literal, never looked up. */
-export const FCN_TEAM_EMAIL = 'ocotillo-nmbg@nmt.edu'
-
-const text = (v: unknown): string => {
-  if (v == null) return ''
-  const str = String(v).trim()
-  return str === '-' ? '' : str
-}
-
-const siteNameOf = (well: IWell): string =>
-  text(
-    well.alternate_ids?.find(
-      (alt) =>
-        alt.relation?.toLowerCase() === 'same_as' &&
-        alt.alternate_organization?.toLowerCase() === 'nmbgmr'
-    )?.alternate_id ?? well.alternate_ids?.[0]?.alternate_id
-  )
-
-// Same pick as well-show.tsx (NMOSE + OSEPOD); any NMOSE id is the fallback.
-const oseOf = (well: IWell): string => {
-  const ose = (well.alternate_ids ?? []).filter((alt) => alt?.alternate_organization === 'NMOSE')
-  return text((ose.find((alt) => alt.relation === 'OSEPOD') ?? ose[0])?.alternate_id)
-}
-
 type NoteLike = { content?: string | null; note_type?: string | null } | null | undefined
 
 const locationNotesOfType = (well: IWell, noteType: string): string =>
@@ -123,20 +86,6 @@ const locationNotesOfType = (well: IWell, noteType: string): string =>
     .map((note) => note?.content?.replace(/\s+/g, ' ').trim())
     .filter(Boolean)
     .join('\n')
-
-const isMobile = (type?: string | null) => /mobile|cell/i.test(type ?? '')
-
-const phoneOf = (contact?: IContact): string => {
-  const p = contact?.phones?.find((ph) => ph?.phone_number?.trim() && !isMobile(ph.phone_type))
-  return p ? formatPhone(p.phone_number.trim()) : ''
-}
-
-const mobileOf = (contact?: IContact): string => {
-  const p = contact?.phones?.find((ph) => ph?.phone_number?.trim() && isMobile(ph.phone_type))
-  return p ? formatPhone(p.phone_number.trim()) : ''
-}
-
-const emailOf = (contact?: IContact): string => text(contact?.emails?.[0]?.email)
 
 const newestFirst = (observations: readonly Partial<IObservation>[]) =>
   [...observations]
@@ -178,79 +127,6 @@ const Kv = ({ k, v, style }: { k: string; v: string; style?: PdfStyle }) => (
 
 const Band = ({ children, type }: { children: ReactNode; type?: 'site' | 'previsit' }) => (
   <Text style={type === 'previsit' ? [s.band, s.preVisitBand] : s.band}>{children}</Text>
-)
-
-type Col = { label: string; key: string; num?: boolean; flex?: number }
-
-const Tbl = ({ cols, rows, style }: { cols: Col[]; rows: Row[]; style?: PdfStyle }) => {
-  // Mockup tables are CSS grids: tracks are exact fr shares of the row width.
-  // Flex-grow over `flexBasis: 0` instead distributes only the space left after
-  // each cell's padding/border, so the tracks drift right by up to 10 pt.
-  const fr = cols.reduce((sum, c) => sum + (c.flex ?? 1), 0)
-  const track = (c: Col): PdfStyle => ({
-    width: `${((((c.flex ?? 1) / fr) * 100)).toFixed(4)}%`,
-    flexGrow: 0,
-    flexShrink: 0,
-    flexBasis: 'auto',
-    minWidth: 0,
-  })
-  return (
-    <View style={style ? [s.tbl, style].flat() : s.tbl}>
-    <View style={s.tblRow}>
-      {cols.map((c, i) => (
-        <View
-          key={c.key}
-          style={[
-            i === cols.length - 1 ? [s.th, s.thEnd] : s.th,
-            c.num ? s.thNum : {},
-            track(c),
-          ]}
-        >
-          <Text style={c.num ? [s.thText, s.thNumText] : s.thText}>{c.label}</Text>
-        </View>
-      ))}
-    </View>
-    {rows.map((row, r) => (
-      <View key={r} style={s.tblRow} wrap={false}>
-        {cols.map((c) => {
-          const cell: PdfStyle[] = [s.td]
-          return (
-            <View
-              key={c.key}
-              style={[cell, track(c)]}
-            >
-              <Text style={c.num ? [s.tdText, s.num] : s.tdText}>{row[c.key] ?? ''}</Text>
-            </View>
-          )
-        })}
-      </View>
-    ))}
-    </View>
-  )
-}
-
-/**
- * Mockup `.ruled-field`: 74 pt label beside a text area. Pass 4/5 (Liz,
- * 2026-11-30) dropped the writing rules: `plain` is text only, `boxed` is the
- * Pre-Visit write-in box (`.rule-area.boxed.plain`, .75 pt, 1.5 pt radius).
- */
-const RuledField = ({
-  label,
-  value,
-  lines,
-  boxed,
-}: {
-  label: string
-  value: string
-  lines: number
-  boxed?: boolean
-}) => (
-  <View style={s.ruledField} wrap={false}>
-    <Text style={s.ruledLabel}>{label}</Text>
-    <View style={[s.ruledArea, boxed ? s.ruledBoxed : {}, { minHeight: lines * RULE_PITCH }]}>
-      <Text style={s.ruledText}>{value}</Text>
-    </View>
-  </View>
 )
 
 // ─── Page 1 sections ────────────────────────────────────────────────────────
@@ -312,35 +188,6 @@ const Contacts = ({ primary, secondary }: { primary?: IContact; secondary?: ICon
   </View>
 )
 
-const RuledBlocks = ({ well }: { well: IWell }) => (
-  <>
-    {/* No Pre-Visit note type exists in the backend yet, so this field prints
-        blank by design — it is where pre-visit notes will go once recorded
-        (Rob, 2026-11-22). */}
-    <RuledField label="Pre-Visit Notes" value="" lines={3} boxed />
-    <RuledField label="Location Notes" value={locationNotesOfType(well, 'General')} lines={3} />
-    <RuledField label="Directions" value={locationNotesOfType(well, 'Directions')} lines={3} />
-    <RuledField label="MP Description" value={text(well.measuring_point_description)} lines={2} />
-    {/* Mockup pass 7 `.rf-pair`: the pair returns under MP Description as label
-        + value with no writing rule (pass 5 read Liz's note as "drop the
-        fields"; she meant the rules). Page 2's info band keeps its own copy. */}
-    <View style={s.rfPair}>
-      <View style={[s.ruledField, s.rfPairCellLeft]}>
-        <Text style={s.ruledLabel}>Well Depth (ft)</Text>
-        <View style={[s.ruledArea, { minHeight: RULE_PITCH }]}>
-          <Text style={s.ruledText}>{fixed(well.well_depth)}</Text>
-        </View>
-      </View>
-      <View style={[s.ruledField, s.rfPairCellRight]}>
-        <Text style={s.ruledLabel}>MP Height (ft)</Text>
-        <View style={[s.ruledArea, { minHeight: RULE_PITCH }]}>
-          <Text style={s.ruledText}>{fixed(well.measuring_point_height)}</Text>
-        </View>
-      </View>
-    </View>
-  </>
-)
-
 const Photos = ({ images }: { images: BaseRecord[] }) => (
   <View style={s.photos}>
     {(images as AssetLike[]).map((asset, i) => {
@@ -362,43 +209,21 @@ const Photos = ({ images }: { images: BaseRecord[] }) => (
   </View>
 )
 
-// Proportions mirror the mockup grid (0.9fr 1.1fr 0.8fr 0.9fr 0.7fr 2.4fr) — the
-// wider DTW column is what keeps "DTW BELOW MP (FT)" on one line.
-const LAST_COLS: Col[] = [
-  { key: 'date', label: 'Date', flex: 0.9 },
-  { key: 'dtw', label: 'DTW Below MP (ft)', num: true, flex: 1.1 },
-  { key: 'method', label: 'Method', flex: 0.8 },
-  { key: 'status', label: 'Level Status', flex: 0.9 },
-  { key: 'staff', label: 'Staff', flex: 0.7 },
-  { key: 'siteNotes', label: 'Site Notes', flex: 2.4 },
-]
-
-// Mockup pass 7 `.tbl` grid for installed equipment: 1.08 1.02 1.02 1.21 1.18
-// 1.02 .87 fr. The proportions are what keep "Cable Length (ft)" and
-// "Rec Interval (hr)" on one header line while the notes column still wraps.
-const EQUIP_COLS: Col[] = [
-  { key: 'type', label: 'Equipment Type', flex: 1.08 },
-  { key: 'model', label: 'Model', flex: 1.02 },
-  { key: 'serial', label: 'Serial No', flex: 1.02 },
-  { key: 'cable', label: 'Cable Length (ft)', num: true, flex: 1.21 },
-  { key: 'interval', label: 'Rec Interval (hr)', num: true, flex: 1.18 },
-  { key: 'installed', label: 'Installed', flex: 1.02 },
-  { key: 'notes', label: 'Notes', flex: 0.87 },
-]
-
 /** 5a · Last Measurements — 6 columns with proportional Site Notes. */
 const LastMeasurements = ({ rows, unit }: { rows: Row[]; unit: string }) => (
-  <View style={[s.sect, s.p1Block]} wrap={false}>
+  <View style={[s.sect, s.lmBlock]} wrap={false}>
     <Band>Last Measurements</Band>
     <Tbl
       cols={LAST_COLS.map((c) => (c.key === 'dtw' ? { ...c, label: `DTW Below MP (${unit})` } : c))}
       rows={rows}
+      cellStyle={s.lmTd}
+      cellTextStyle={s.lmTdText}
     />
   </View>
 )
 
 const InstalledEquipment = ({ rows }: { rows: Row[] }) => (
-  <View style={[s.sect, s.p1Block]} wrap={false}>
+  <View style={[s.sect, s.ieBlock]} wrap={false}>
     <Band>Installed Equipment</Band>
     <Tbl cols={EQUIP_COLS} rows={rows} />
   </View>
@@ -473,7 +298,7 @@ const WInline = ({ label, last, bare }: { label: string; last?: boolean; bare?: 
           : [s.wInlineCell, s.wInlineGap]
     }
   >
-    <Text style={s.wInlineLabel}>{label}</Text>
+    <Text style={bare ? [s.wInlineLabel, s.wInlineLabelBare] : s.wInlineLabel}>{label}</Text>
     {bare ? <View style={s.wInlineBareBox} /> : <View style={s.wRule} />}
   </View>
 )
@@ -628,178 +453,11 @@ export const buildFieldSheetModel = ({
   }
 }
 
+export type FieldSheetModel = ReturnType<typeof buildFieldSheetModel>
+
 /** A water-level reading has a depth or a level status; chemistry rows have neither. */
 const isWaterLevelReading = (o: Partial<IObservation>): boolean =>
   dtwBelowMp(o) != null || isNum(o.depth_to_water_bgs) || levelStatusOf(o) !== ''
-
-// ─── Page 2 — Owner leave-behind ────────────────────────────────────────────
-
-const Logo = () => (
-  <Svg width={80} height={50} viewBox="0 0 80 50" style={s.hdr2Logo}>
-    <Rect width={80} height={50} rx={3} fill="#1b4f72" />
-    <Path d="M8 32 L19 15 L25 24 L31 17 L42 32 Z" fill="#8fb8d4" />
-    <Path d="M8 36 q4.5 -3 9 0 t9 0 t9 0 t9 0" fill="none" stroke="#fff" strokeWidth={1.6} />
-    <Text x={47} y={22} fill="#fff" style={{ fontSize: 7.5, ...FONT_BOLD }}>NMBG</Text>
-    <Text x={47} y={31} fill="#cfe0ec" style={{ fontSize: 5.2, fontFamily: FONT }}>Geology &amp;</Text>
-    <Text x={47} y={38} fill="#cfe0ec" style={{ fontSize: 5.2, fontFamily: FONT }}>Mineral Res.</Text>
-  </Svg>
-)
-
-const InfoKv = ({ k, v, gap, flex }: { k: string; v: string; gap?: boolean; flex?: number }) => (
-  <View style={[gap ? [s.fnInfoKv, s.fnInfoKvGap] : s.fnInfoKv, flex != null ? { flex } : {}].flat()}>
-    <Text style={s.fnInfoK}>{k}</Text>
-    <Text style={s.fnInfoV}>{v}</Text>
-  </View>
-)
-
-// Mockup `.tbl` grid is `1.1fr 1.4fr 1fr`; MP Height is a well attribute (header
-// + page-2 info block), not a per-reading column, so the table stays 3 columns.
-const READING_COLS: Col[] = [
-  // Mockup pass 5 `.tbl` grid: 0.6fr 0.95fr 1.85fr.
-  { key: 'date', label: 'Date', flex: 0.6 },
-  { key: 'bgs', label: 'Depth to water below ground surface (ft)', num: true, flex: 0.95 },
-  { key: 'status', label: 'Level Status', flex: 1.85 },
-]
-
-const OwnerPage = ({
-  well,
-  model,
-  hydrographImage,
-  qrDataUrl,
-  hotlinePhone,
-  fieldStaffContact,
-}: {
-  well: IWell
-  model: ReturnType<typeof buildFieldSheetModel>
-  hydrographImage?: string | null
-  qrDataUrl?: string
-  hotlinePhone?: string
-  /** Backend-resolved staff contact for this well; when present it wins over
-   *  the name match against the well's loaded contacts. */
-  fieldStaffContact?: IContact
-}) => {
-  const siteName = siteNameOf(well)
-  const depth = fixed(well.well_depth)
-  const mpHeight = fixed(well.measuring_point_height)
-  const fieldStaff = fieldStaffContact
-    ? {
-        name: text(fieldStaffContact.name) || model.fieldStaff.name,
-        mobile: mobileOf(fieldStaffContact),
-        email: emailOf(fieldStaffContact),
-      }
-    : model.fieldStaff
-  const weaverUrl = buildWeaverLocationUrl(well.name)
-  return (
-    <Page size="LETTER" style={s.page}>
-      <View style={[s.hdr2, s.p2Block]}>
-        <Logo />
-        <View style={{ flex: 1 }}>
-          <Text style={s.hdr2Title}>{`Your Well: ${siteName || text(well.name)}`}</Text>
-          <Text style={s.hdr2Sub}>Healy Collaborative Groundwater Monitoring Network</Text>
-        </View>
-      </View>
-
-      <View style={[s.fnInfo, s.p2Block]}>
-        {/* Mockup `.fn-info .row`: 1.05fr 0.975fr 0.975fr tracks. OSE # has no
-            backend field on this path, so it prints blank. */}
-        <View style={[s.fnInfoRow, s.fnInfoRowGap]}>
-          <InfoKv k="Site Name" v={siteName} gap flex={1.05} />
-          <InfoKv k="Well Depth" v={depth ? `${depth} ${unitOf(well.well_depth_unit)}` : ''} gap flex={0.975} />
-          <InfoKv k="MP Height" v={mpHeight ? `${mpHeight} ${unitOf(well.measuring_point_height_unit)}` : ''} flex={0.975} />
-        </View>
-        <View style={s.fnInfoRow}>
-          <InfoKv k="Point ID" v={text(well.name)} gap flex={1.05} />
-          <InfoKv k="OSE #" v={oseOf(well)} gap flex={0.975} />
-          <View style={{ flex: 0.975 }} />
-        </View>
-      </View>
-
-      {/* Mockup `.hyd` → `.tm`: the two cards sit 2 pt apart, so the chart card
-          carries no bottom margin and the pass-8 SVG offset comes out of the
-          gap below it, not out of the page. */}
-      <View style={s.hydbox} wrap={false}>
-        {/* Chart title only — the mockup (pass 6 line 2162) carries only Depth to Water · 2018–2026 */}
-        <View style={s.hydTitleRow}>
-          <Text style={s.hydTitle}>{model.yearSpan ? `Depth to Water · ${model.yearSpan}` : 'Depth to Water'}</Text>
-        </View>
-        {hydrographImage ? (
-          <Image src={hydrographImage} style={s.hydImage} />
-        ) : (
-          <View style={[s.hydEmpty, { alignItems: 'center', justifyContent: 'center' }]}>
-            <Text style={{ fontSize: 9, color: FCN_TOKENS.muted }}>Hydrograph unavailable</Text>
-          </View>
-        )}
-      </View>
-
-      {/* Mockup pass 6 `.tm`: title row — Today's Measurement left, last recorded right */}
-      <View style={[s.tm, { marginBottom: 8.4 }]} wrap={false}>
-        <View style={s.tmHead}>
-          <Text style={s.tmTitle}>Today's Measurement</Text>
-          {model.lastRecorded ? <Text style={s.tmPrev}>{model.lastRecorded}</Text> : null}
-        </View>
-        <Text style={s.tmSub}>Your water level measured on this visit:</Text>
-        <View style={s.tmLine}>
-          {/* Mockup pass 8 `.tm-line .d{flex:0 0 50%}`: Date takes half the
-              write line, so Depth to water starts at the midpoint (Liz: "shift
-              DTW to make room for date"). */}
-          <View style={s.tmDateCell}>
-            <Text style={s.tmLabel}>Date:</Text>
-          </View>
-          <Text style={s.tmLabel}>Depth to water:</Text>
-          <Text style={[s.tmLabel, s.tmUnit]}>{model.depthUnit}</Text>
-        </View>
-      </View>
-
-      <Tbl
-        cols={READING_COLS.map((c) =>
-          c.key === 'bgs' ? { ...c, label: `Depth to water below ground surface (${model.depthUnit})` } : c
-        )}
-        rows={model.readings}
-        style={[s.p2Block, { marginBottom: 6 }]}
-      />
-
-      {/* Mockup `.foot`: 6 pt above the rule, and the block is bottom-pinned,
-          so the 14 pt the pass-8 chart added has to come out of the gap, not
-          the footer. */}
-      <View style={s.foot} wrap={false}>
-        <View style={s.footR1}>
-          <View style={s.qrblk}>
-            <Text style={s.qrLead}>See your well data online</Text>
-            {qrDataUrl ? (
-              <Image src={qrDataUrl} style={s.qrImage} />
-            ) : (
-              <View style={s.qrPlaceholder}><Text style={{ fontSize: 7 }}>QR</Text></View>
-            )}
-            <Text style={s.qrUrl}>{weaverUrl ? weaverUrl.replace(/^https?:\/\//, '') : ''}</Text>
-          </View>
-          <View style={s.ask}>
-            <Text style={s.askQ}>For questions?</Text>
-            <Text style={s.askLine}>New Mexico Bureau of Geology &amp; Mineral Resources</Text>
-            {fieldStaff.name ? (
-              <Text style={s.askLine}>
-                <Text style={s.k}>Measured by</Text>
-                {`  ${fieldStaff.name}${fieldStaff.mobile ? ` · ${fieldStaff.mobile}` : ''}`}
-              </Text>
-            ) : null}
-            {/* Mockup pass 7 drops the street address, and the 24-hour line only
-                prints when a caller supplies a real number — the placeholder
-                agency number no longer stands in for one. */}
-            {hotlinePhone ? (
-              <Text style={s.askLine}>
-                <Text style={s.k}>24-hour line</Text>
-                {`  ${hotlinePhone}`}
-              </Text>
-            ) : null}
-          </View>
-        </View>
-        <View style={s.emails}>
-          <Text style={s.emailText}>{FCN_TEAM_EMAIL}</Text>
-          {fieldStaff.email ? <Text style={s.emailText}>{fieldStaff.email}</Text> : null}
-        </View>
-      </View>
-    </Page>
-  )
-}
 
 export interface FieldCompilationNotesPageProps {
   well: IWell
@@ -814,8 +472,12 @@ export interface FieldCompilationNotesPageProps {
   qrDataUrl?: string
   /** Page-1 Google Maps QR (ident block). Empty -> not drawn. */
   mapsQrDataUrl?: string | null
+  /** Page 2 (owner leave-behind); printed only when true. */
   includeOwnerPage?: boolean
-  /** 24-hour line printed on page 2; defaults to FCN_HOTLINE_PHONE. */
+  /**
+   * 24-hour line on page 2. Falls back to the well's NM OSE contact phone
+   * (`agencyPhone`); with neither, the line is omitted.
+   */
   hotlinePhone?: string
   /** Backend-resolved staff contact for page 2; wins over the name match. */
   fieldStaffContact?: IContact
@@ -867,7 +529,13 @@ const FieldCompilationNotesPage = ({
           <View style={hasPhotos ? s.fnMain : s.fnMainWide}>
             <Ident well={well} mapsQrDataUrl={mapsQrDataUrl} />
             <Contacts primary={m.primaryContact} secondary={m.secondaryContact} />
-            <RuledBlocks well={well} />
+            <NoteSection
+              locationNotes={locationNotesOfType(well, 'General')}
+              directions={locationNotesOfType(well, 'Directions')}
+              mpDescription={text(well.measuring_point_description)}
+              wellDepth={fixed(well.well_depth)}
+              mpHeight={fixed(well.measuring_point_height)}
+            />
           </View>
           {hasPhotos ? <Photos images={m.images} /> : null}
         </View>
@@ -876,8 +544,8 @@ const FieldCompilationNotesPage = ({
         <NewMeasurement previous={m.previous} />
       </Page>
 
-      {includeOwnerPage !== false && (
-        <OwnerPage
+      {includeOwnerPage === true && (
+        <FieldCompilationNotesLeaveBehindPage
           well={well}
           model={m}
           hydrographImage={hydrographImage}

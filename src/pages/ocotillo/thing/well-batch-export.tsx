@@ -57,7 +57,7 @@ import {
 import { BatchWellSheet } from './BatchWellSheet'
 import { BatchRouteMap } from './components/BatchRouteMap'
 import { ExportDialog } from './components/ExportDialog'
-import { fetchSampleMaps } from './useSampleMaps'
+import { createSampleCache, fetchSampleMaps, type SampleCache } from './useSampleMaps'
 
 const TOKEN_RESOLVE_CONCURRENCY = 5
 const TOKEN_RESOLVE_PAGE_SIZE = 200
@@ -274,7 +274,7 @@ export const WellBatchExport = () => {
     unresolvedCount > 0 ? ` and ${unresolvedCount} unresolved` : ''
 
   const fetchBundle = useCallback(
-    async (wellId: number): Promise<WellBundle> => {
+    async (wellId: number, sampleCache?: SampleCache): Promise<WellBundle> => {
       // Details (field events → printed rows) + full observation history
       // (chart series, year span) through the compilation adapter — the same
       // model the preview and the well page's Download print.
@@ -322,9 +322,11 @@ export const WellBatchExport = () => {
 
       // Method / staff for the two newest readings — shared with the
       // single-well preview (useSampleMaps.fetchSampleMaps).
+      // A batch run passes its per-run cache: one getOne per unique sample.
       const { sampleMethodsBySampleId, staffBySampleId } = await fetchSampleMaps(
         ocotilloDataProvider,
-        observations
+        observations,
+        sampleCache
       )
 
       return {
@@ -604,6 +606,9 @@ export const WellBatchExport = () => {
     try {
       const localBundlesByWellId = { ...bundlesByWellId }
       const bundleIdsToRefresh = [...resolvedIds]
+      // One sample cache per export run (BDMS-1637), shared by every bundle
+      // fetch in it and dropped when the run ends.
+      const sampleCache = createSampleCache()
 
       if (bundleIdsToRefresh.length > 0) {
         const results = await mapWithConcurrency(
@@ -614,7 +619,7 @@ export const WellBatchExport = () => {
               return {
                 status: 'fulfilled' as const,
                 id,
-                value: await fetchBundle(id),
+                value: await fetchBundle(id, sampleCache),
               }
             } catch (error) {
               return {
@@ -714,6 +719,16 @@ export const WellBatchExport = () => {
             [bundle.well.id, await buildWellMapsQrDataUrl(bundle.well)] as const
         )
       ).then((entries) => Object.fromEntries(entries) as Record<number, string | null>)
+      // Page-2 Weaver QR, only when owner pages print (same value the page's
+      // URL line shows); without it the footer drew a "QR" placeholder box.
+      const weaverQrPromise = includeOwnerPage
+        ? Promise.all(
+            bundlesForExport.map(
+              async (bundle) =>
+                [bundle.well.id, (await buildWeaverQrDataUrl(bundle.well.name)) ?? undefined] as const
+            )
+          ).then((entries) => Object.fromEntries(entries) as Record<number, string | undefined>)
+        : Promise.resolve({} as Record<number, string | undefined>)
 
       // One awaited build per well (sequential: the builder owns a single
       // off-screen chart). A failed build prints "Hydrograph unavailable".
@@ -725,6 +740,7 @@ export const WellBatchExport = () => {
       }
 
       const mapsQrByWellId = await mapsQrPromise
+      const weaverQrByWellId = await weaverQrPromise
 
       const blob = await pdf(
         <OcotilloDocument
@@ -737,6 +753,7 @@ export const WellBatchExport = () => {
               bundle={bundle}
               hydrographImage={hydrographImages[bundle.well.id] ?? null}
               mapsQrDataUrl={mapsQrByWellId[bundle.well.id] ?? null}
+              qrDataUrl={weaverQrByWellId[bundle.well.id]}
               includeOwnerPage={includeOwnerPage}
               includeConfidentialContacts={canViewConfidential}
             />

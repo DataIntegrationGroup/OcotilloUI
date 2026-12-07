@@ -5,9 +5,17 @@
  * chart year span from one fixture — including a null level status and a
  * reading without a per-observation MP height.
  */
-import { createElement } from 'react'
-import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
+
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import {
+  act,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+} from '@testing-library/react'
+import { createElement } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 
 // ─── One fixture: the details payload + the full observation history ────────
@@ -36,8 +44,24 @@ const obs = (
 // (a) null reason and null level_status  (b) no per-observation MP height
 // (c) reason padded with whitespace       (d) reason null, level_status set
 const NEWEST = obs(1, '2026-10-21', 39.52, 2.1, null, null, 102)
-const NO_MP = obs(2, '2026-04-14', 39.18, null, '  Water level not affected  ', null, 101)
-const FALLBACK = obs(3, '2025-10-28', 39.71, 2.1, null, 'Site was pumped recently', 100)
+const NO_MP = obs(
+  2,
+  '2026-04-14',
+  39.18,
+  null,
+  '  Water level not affected  ',
+  null,
+  101
+)
+const FALLBACK = obs(
+  3,
+  '2025-10-28',
+  39.71,
+  2.1,
+  null,
+  'Site was pumped recently',
+  100
+)
 // Older history that is not in the 25 newest field events (chart / year span only)
 const HISTORY = [
   obs(10, '2018-04-17', 37.9, 2.1, 'Water level not affected', null, 90),
@@ -47,7 +71,11 @@ const HISTORY = [
   NEWEST,
 ]
 
-const event = (o: ReturnType<typeof obs>, method: string | null, staff: string | null) => ({
+const event = (
+  o: ReturnType<typeof obs>,
+  method: string | null,
+  staff: string | null
+) => ({
   id: 7000 + o.id,
   event_date: o.observation_datetime,
   notes: null,
@@ -85,7 +113,11 @@ const provider = {
   custom: vi.fn(async () => ({ data: DETAILS })),
   getList: vi.fn(async () => ({ data: HISTORY, total: HISTORY.length })),
   getOne: vi.fn(async ({ id }: { id: number }) => ({
-    data: { 101: { sample_method: 'Steel tape' }, 102: { sample_method: 'Electric tape' } }[id] ?? {},
+    data:
+      {
+        101: { sample_method: 'Steel tape' },
+        102: { sample_method: 'Electric tape' },
+      }[id] ?? {},
   })),
 }
 
@@ -94,7 +126,8 @@ const provider = {
 const pdfCalls: any[] = []
 
 vi.mock('@refinedev/core', async () => {
-  const actual = await vi.importActual<typeof import('@refinedev/core')>('@refinedev/core')
+  const actual =
+    await vi.importActual<typeof import('@refinedev/core')>('@refinedev/core')
   return {
     ...actual,
     useDataProvider: () => () => provider,
@@ -109,7 +142,9 @@ vi.mock('@refinedev/mui', () => ({
 }))
 vi.mock('react-router', () => ({ useParams: () => ({ id: '217' }) }))
 vi.mock('@react-pdf/renderer', async () => ({
-  ...(await vi.importActual<typeof import('@react-pdf/renderer')>('@react-pdf/renderer')),
+  ...(await vi.importActual<typeof import('@react-pdf/renderer')>(
+    '@react-pdf/renderer'
+  )),
   pdf: (element: any) => {
     pdfCalls.push(element.props)
     return { toBlob: async () => new Blob() }
@@ -118,7 +153,10 @@ vi.mock('@react-pdf/renderer', async () => ({
 vi.mock('@/components', () => ({ FieldCompilationNotesPdf: () => null }))
 vi.mock('@/components/pdf/chemistry', () => ({
   downloadChemistryReport: vi.fn(),
-  CHEMISTRY_REPORT_DEFAULT_SECTIONS: { waterLevels: false, continuousMonitoring: false },
+  CHEMISTRY_REPORT_DEFAULT_SECTIONS: {
+    waterLevels: false,
+    continuousMonitoring: false,
+  },
 }))
 vi.mock('@/components/pdf/chemistry/wellQrCode', () => ({
   buildWeaverQrDataUrl: async () => null,
@@ -128,22 +166,38 @@ vi.mock('@/components/pdf/chemistry/wellQrCode', () => ({
 vi.mock('@/components/HydrographPngExporter', async () => {
   const { useEffect } = await vi.importActual<typeof import('react')>('react')
   return {
-    HydrographPngExporter: ({ onPngReady }: { onPngReady: (png: string) => void }) => {
+    HydrographPngExporter: ({
+      onPngReady,
+    }: {
+      onPngReady: (png: string) => void
+    }) => {
       useEffect(() => onPngReady('data:image/png;base64,HYD'), [])
       return null
     },
   }
 })
 vi.mock('@/hooks', () => ({
-  useAccessCapabilities: () => ({ isLoading: false, canEditAmp: true, canViewConfidential: true }),
-  useWellChemistryReport: () => ({ reportYear: 2026, hasChemistry: false, isLoading: false }),
+  useAccessCapabilities: () => ({
+    isLoading: false,
+    canViewAmp: true,
+    canEditAmp: true,
+    canViewConfidential: true,
+  }),
+  useWellChemistryReport: () => ({
+    reportYear: 2026,
+    hasChemistry: false,
+    isLoading: false,
+  }),
 }))
 
-import { useWellPdfData } from '@/hooks/useWellPdfData'
-import { fetchWellCompilationData, levelStatusOf } from '@/hooks/useWellCompilationData'
 import { WellPDFActionsButton } from '@/components/Button/WellPDFActions'
-import { TooltipProvider } from '@/components/ui/tooltip'
 import { buildFieldSheetModel } from '@/components/pdf/fieldCompilation/FieldCompilationNotesPage'
+import { TooltipProvider } from '@/components/ui/tooltip'
+import {
+  fetchWellCompilationData,
+  levelStatusOf,
+} from '@/hooks/useWellCompilationData'
+import { useWellPdfData } from '@/hooks/useWellPdfData'
 
 const client = () =>
   new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -177,7 +231,8 @@ const printed = (rows: readonly any[], yearSpan: string) => {
 const preview = async () => {
   const qc = client()
   const { result } = renderHook(() => useWellPdfData({ thingId: 217 }), {
-    wrapper: ({ children }) => createElement(QueryClientProvider, { client: qc }, children),
+    wrapper: ({ children }) =>
+      createElement(QueryClientProvider, { client: qc }, children),
   })
   await waitFor(() => {
     expect(result.current.observations.length).toBe(3)
@@ -210,7 +265,9 @@ const download = async () => {
     )
   )
   // the well page renders once its details query has loaded
-  await waitFor(() => expect(qc.getQueryData(['well-details', '217'])).toBeTruthy())
+  await waitFor(() =>
+    expect(qc.getQueryData(['well-details', '217'])).toBeTruthy()
+  )
   await act(async () => {
     fireEvent.click(screen.getByRole('button', { name: /^download/i }))
   })
@@ -249,7 +306,7 @@ describe('Field Compilation Notes — one adapter for preview, Download and batc
       ['04/14/2026', '39.18', 'Water level not affected'],
       ['10/28/2025', '39.71', 'Site was pumped recently'],
     ])
-    // chart title: full history (2018), not the printed rows (2025–2026)
-    expect(fromPreview.yearSpan).toBe('2018–2026')
+    // chart title: the plotted field events (2025–2026), not the 2018 history
+    expect(fromPreview.yearSpan).toBe('2025–2026')
   })
 })

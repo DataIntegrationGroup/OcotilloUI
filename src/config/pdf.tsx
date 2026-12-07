@@ -14,17 +14,3 @@ export const PDF_DEFAULT_VALUES: IPdfOptions = {
 
   density: 'standard',
 }
-
-export const PDF_SINGLE_PAGE_OPTION: IPdfOptions = {
-  includeHoleDepth: false,
-  includeAquiferSystems: false,
-  includeFormationCompletionCode: false,
-  includeIsOpenAndSuitableForDataLogger: false,
-  includeAquiferTypes: false,
-  includeCasingDiameter: false,
-  includeHydrograph: false,
-  includeConstructionNotes: false,
-  includeBlankPage: false,
-  includeAssets: false,
-  density: 'compact',
-}

@@ -181,24 +181,31 @@ export const Hydrograph = forwardRef<HydrographHandle, HydrographProps>(
       if (printMode) {
         const k = PRINT.scale
         const primary = chartData.dataset[0]?.source ?? []
-        // Mockup pass 9: the axis frames whole years, from Jan 1 of the first
-        // reading's year through Jan 1 after the visit year, so the empty band
-        // between the newest reading and this month's entry stays in frame
-        // (six readings ending 2025-03-11 on a 2026 sheet print 2021 … 2027).
+        // Pass 8 / C27: axis frames Jan 1 of the first data year → ~60 d past
+        // the newest reading. Year labels sit on Jan 1 bands (category axis).
+        // The newest reading sits ≈2 mo inside the right edge with ~11 pt empty
+        // plot beyond it — half-year padding at each end per mockup.
         const times = primary.map((row) => new Date(row[0] as Date).getTime())
         const values = primary
           .map((row) => Number(row[1]))
           .filter((v) => Number.isFinite(v))
         const hasData = times.length > 0 && values.length > 0
-        const firstYear = hasData ? new Date(Math.min(...times)).getFullYear() : 0
-        const lastYear = hasData ? new Date(Math.max(...times)).getFullYear() : 0
+        const firstYear = hasData
+          ? new Date(Math.min(...times)).getFullYear()
+          : 0
+        const lastYear = hasData
+          ? new Date(Math.max(...times)).getFullYear()
+          : 0
         const visitYear =
           printVisitYear && Number.isFinite(printVisitYear)
             ? printVisitYear
             : lastYear
         const frameEndYear = Math.max(lastYear + 1, visitYear + 1)
         const xMin = hasData ? new Date(firstYear, 0, 1).getTime() : undefined
-        const xMax = hasData ? new Date(frameEndYear, 0, 1).getTime() : undefined
+        // C27: right edge at the month of the visit (~60 d pad), not Jan 1 of
+        // frameEndYear which leaves a full empty year.
+        const maxTime = hasData ? Math.max(...times) : 0
+        const xMax = hasData ? maxTime + 60 * 24 * 60 * 60 * 1000 : undefined
         // Half a unit of margin beyond the rounded bounds: 37.6…39.71 prints
         // 37.0…40.5 in 0.5 steps, which is what the mockup's tick column shows.
         const step = 0.5
@@ -265,20 +272,20 @@ export const Hydrograph = forwardRef<HydrographHandle, HydrographProps>(
           dataZoom: [],
           xAxis: [
             {
-            type: 'time',
-            min: xMin,
-            max: xMax,
-            axisTick: { show: false },
-            splitNumber: hasData ? frameEndYear - firstYear : 5,
-            minInterval: 365 * 24 * 60 * 60 * 1000,
-            // Year labels come from the category axis below, which centres each
-            // one in its band (mockup `.hyd` x ticks sit mid-year, not on the
-            // Jan 1 gridline).
-            axisLabel: { show: false },
-            splitLine: {
-              show: true,
-              lineStyle: { color: PRINT.divider, width: 0.5 * k },
-            },
+              type: 'time',
+              min: xMin,
+              max: xMax,
+              axisTick: { show: false },
+              splitNumber: hasData ? frameEndYear - firstYear : 5,
+              minInterval: 365 * 24 * 60 * 60 * 1000,
+              // Year labels come from the category axis below, which centres each
+              // one in its band (mockup `.hyd` x ticks sit mid-year, not on the
+              // Jan 1 gridline).
+              axisLabel: { show: false },
+              splitLine: {
+                show: true,
+                lineStyle: { color: PRINT.divider, width: 0.5 * k },
+              },
             },
             // Label-only twin: same grid, one category per year, boundaryGap
             // so each year sits in the middle of its band.
@@ -306,7 +313,11 @@ export const Hydrograph = forwardRef<HydrographHandle, HydrographProps>(
               axisLine: { show: false },
               axisTick: { show: false },
               splitLine: { show: false },
-              axisLabel: { color: PRINT.muted, fontSize: 7 * k, hideOverlap: false },
+              axisLabel: {
+                color: PRINT.muted,
+                fontSize: 7 * k,
+                hideOverlap: false,
+              },
             },
           ],
           yAxis: {

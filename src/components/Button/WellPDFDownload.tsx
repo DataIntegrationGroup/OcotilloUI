@@ -2,7 +2,7 @@ import { pdf } from '@react-pdf/renderer'
 import { BaseRecord, useNotification } from '@refinedev/core'
 import { DownloadIcon } from 'lucide-react'
 import { useState } from 'react'
-import { FieldCompilationNotesPdf, WellPDF } from '@/components'
+import { FieldCompilationNotesPdf } from '@/components'
 import {
   buildWeaverQrDataUrl,
   buildWellMapsQrDataUrl,
@@ -20,7 +20,7 @@ export const WellPDFDownloadButton = ({
   contacts,
   sensorDeployments = [],
   hydrographImage,
-  includeOwnerPage,
+  includeOwnerPage = true,
   sampleMethodsBySampleId,
   staffBySampleId,
   yearSpan,

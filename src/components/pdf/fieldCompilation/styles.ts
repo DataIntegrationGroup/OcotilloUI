@@ -89,6 +89,10 @@ export const fcnStyles = StyleSheet.create({
   },
   /** Page-1 wrapper: one field sheet (Mockup `.p1{gap:4pt}`). */
   p1Block: { marginBottom: 4 },
+  // Chromium snaps the 4 pt `.p1` gap after each table's closing .75 pt rule;
+  // these land the next band on the mockup's y (±0.5 pt). Ruling 1634-P2.
+  lmBlock: { marginBottom: 4.85 },
+  ieBlock: { marginBottom: 4.25 },
   /** Page-2 wrapper: the owner leave-behind. */
   p2Block: { marginBottom: 10 },
 
@@ -184,7 +188,17 @@ export const fcnStyles = StyleSheet.create({
   },
 
   // Mockup `.photos{gap:4pt}` / `.photo{gap:2pt}`.
-  photos: { width: TOP_PHOTOS_WIDTH, flexDirection: 'column', alignItems: 'flex-end', gap: 4 },
+  // paddingBottom: Chromium lays the photo rail out taller than react-pdf
+  // (0.75 pt snapping per caption plus the stack caption's line box); the rail
+  // sets where Last Measurements starts, so this lands that band on the
+  // mockup's y (347.25). Ruling 1634-P1.
+  photos: {
+    width: TOP_PHOTOS_WIDTH,
+    flexDirection: 'column',
+    alignItems: 'flex-end',
+    gap: 4,
+    paddingBottom: 2.82,
+  },
   photo: { flexDirection: 'column', alignItems: 'flex-start', gap: 2 },
   photoFrame: {
     width: 104,
@@ -209,7 +223,9 @@ export const fcnStyles = StyleSheet.create({
     fontSize: 8,
     letterSpacing: 0.96,
     textTransform: 'uppercase',
-    paddingVertical: 2.5,
+    // Mockup `.band{padding:2pt 5pt}` on the body's 1.25 line: a 14 pt bar.
+    lineHeight: 1.25,
+    paddingVertical: 2,
     paddingHorizontal: 5,
   },
   preVisitBand: { backgroundColor: FCN_TOKENS.amber },
@@ -232,6 +248,10 @@ export const fcnStyles = StyleSheet.create({
     borderBottomColor: FCN_TOKENS.rule,
   },
   tdText: { fontSize: CELL, lineHeight: TBL_LINE / CELL },
+  // Mockup `.tbl.lm .td{padding:3pt 4pt}` on the table's 1.2 line (9 pt):
+  // Last Measurements rows only; page 2's readings rows keep TBL_PAD.
+  lmTd: { paddingVertical: 3 },
+  lmTdText: { lineHeight: 9 / CELL },
   th: {
     flex: 1,
     minHeight: 13,
@@ -293,7 +313,9 @@ export const fcnStyles = StyleSheet.create({
     borderColor: FCN_TOKENS.band,
     paddingTop: 4,
     paddingHorizontal: 6,
-    paddingBottom: 8,
+    // Mockup 8 pt; 7.5 lands the Notes box bottom on the mockup's (Chromium
+    // snaps the 1 pt border onto the 0.75 pt grid). Ruling 1634-P3.
+    paddingBottom: 7.5,
   },
   nmItem: { marginBottom: 4 },
   // Mockup `.nm > .band`: flex row, space-between, baseline; `.band-prev` is
@@ -303,13 +325,14 @@ export const fcnStyles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'flex-end',
     backgroundColor: FCN_TOKENS.band,
-    paddingVertical: 2.5,
+    paddingVertical: 2,
     paddingHorizontal: 5,
   },
   nmBandTitle: {
     color: FCN_TOKENS.onband,
     ...FONT_BOLD,
     fontSize: 8,
+    lineHeight: 1.25,
     letterSpacing: 0.96,
     textTransform: 'uppercase',
   },
@@ -318,16 +341,22 @@ export const fcnStyles = StyleSheet.create({
     ...FONT_BOLD,
     fontSize: 8,
     textAlign: 'right',
+    lineHeight: 1.25,
     marginLeft: 8,
   },
   wrow: { flexDirection: 'row' },
   // Mockup `.wf.inl`: bold label, then a 12 pt rule filling the rest of the half.
-  wInlineCell: { flexGrow: 1, flexBasis: 0, flexDirection: 'row', alignItems: 'flex-end', height: 10 },
+  // Mockup `.wbox.line{height:12pt}`: the Method / Level Status rule sits 12 pt
+  // under the row top, as the bare Date / Staff space does.
+  wInlineCell: { flexGrow: 1, flexBasis: 0, flexDirection: 'row', alignItems: 'flex-end', height: RULE_PITCH },
   // react-pdf lineHeight is a multiplier: 9 pt line / 7.5 pt type.
   wInlineLabel: { ...FONT_BOLD, fontSize: CELL, lineHeight: 9 / CELL, marginRight: 6 },
   wRule: { flexGrow: 1, flexShrink: 1, flexBasis: 0, height: RULE_W, backgroundColor: FCN_TOKENS.rule },
   // `.wf.inl` + `.wbox.line.bare`: label beside a full 12 pt write space, no rule.
   wInlineCellBare: { flexGrow: 1, flexBasis: 0, flexDirection: 'row', alignItems: 'flex-end', height: RULE_PITCH },
+  // Date / Staff label: 1 pt off the bottom of its 12 pt write space, where the
+  // mockup's baseline falls. Ruling 1634-P4.
+  wInlineLabelBare: { marginBottom: 1 },
   wInlineBareBox: { flexGrow: 1, flexShrink: 1, flexBasis: 0, height: RULE_PITCH },
   wInlineGap: { marginRight: 8 },
   // Mockup `.ruled-field`: 74 pt label column beside a 24 pt ruled area.
@@ -335,7 +364,9 @@ export const fcnStyles = StyleSheet.create({
   // area is the one expanding field (flex 1 1 auto, min 24 pt).
   gnField: { flexDirection: 'row', flexGrow: 1, minHeight: 24 },
   // 12 pt line (the ruled pitch) as a multiplier of the 8.5 pt type.
-  gnLabel: { width: 34, ...FONT_BOLD, fontSize: BODY, lineHeight: RULE_PITCH / BODY },
+  // paddingTop: Chromium puts the label's half-leading above the baseline, so
+  // the mockup's Notes label sits 1.3 pt lower in its box. Ruling 1634-P4.
+  gnLabel: { width: 34, ...FONT_BOLD, fontSize: BODY, lineHeight: RULE_PITCH / BODY, paddingTop: 1.3 },
   gnArea: {
     flexGrow: 1,
     flexBasis: 0,

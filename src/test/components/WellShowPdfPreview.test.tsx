@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, waitFor } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
 // The page under test only wires data; every heavy child is a prop recorder.
@@ -101,6 +101,14 @@ vi.mock('@/components/HydrographPngExporter', async () => {
 import { WellShowPdfPreview } from '@/pages/ocotillo/thing/well-show-pdf-preview'
 
 describe('WellShowPdfPreview → FieldCompilationNotesPdf', () => {
+  it('does not offer a chemistry report type to viewers', () => {
+    render(<WellShowPdfPreview />)
+
+    // ReportRail only offers field compilation notes - no chemistry-report
+    // selector (that lives on the well page behind canEditAmp).
+    expect(screen.queryByText(/chemistry/i)).toBeNull()
+  })
+
   it('passes the sample maps and the hydrograph image to the viewer and the download', async () => {
     render(<WellShowPdfPreview />)
 

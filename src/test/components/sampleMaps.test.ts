@@ -3,6 +3,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { renderHook } from '@testing-library/react'
 import {
   buildSampleMaps,
+  createSampleCache,
   fetchSampleMaps,
   latestSampleIds,
   useSampleMaps,
@@ -145,5 +146,94 @@ describe('fetchSampleMaps / buildSampleMaps (FCN Last Measurements · Method / S
       ])
     ).toEqual([9])
     expect(buildSampleMaps([]).staffBySampleId).toEqual({})
+  })
+})
+
+describe('createSampleCache (BDMS-1637 per-run batch cache)', () => {
+  const SAMPLES: Record<number, any> = {
+    7: { sample_method: 'Electric tape', contact: { name: 'Ethan Mamer' } },
+    6: { sample_method: 'Steel tape', sampler_name: 'Jordan Tate' },
+    5: { sample_method: 'Sonic', sampler_name: 'Ana Ruiz' },
+  }
+  const provider = () =>
+    ({ getOne: vi.fn(async ({ id }: { resource: string; id: number }) => ({ data: SAMPLES[id] })) })
+  // Two wells whose newest readings share sample 7 (same field visit).
+  const wellA = [
+    { observation_datetime: '2026-10-21T00:00:00Z', sample_id: 7 },
+    { observation_datetime: '2026-04-14T00:00:00Z', sample_id: 6 },
+  ]
+  const wellB = [
+    { observation_datetime: '2026-10-21T00:00:00Z', sample_id: 7 },
+    { observation_datetime: '2025-03-11T00:00:00Z', sample_id: 5 },
+  ]
+  const ids = (getOne: ReturnType<typeof vi.fn>) => getOne.mock.calls.map(([p]) => (p as { id: number }).id)
+
+  it('a sample shared by two wells is fetched once per run', async () => {
+    const p = provider()
+    const cache = createSampleCache()
+    await fetchSampleMaps(p, wellA, cache)
+    await fetchSampleMaps(p, wellB, cache)
+    expect(ids(p.getOne).sort()).toEqual([5, 6, 7])
+    expect(ids(p.getOne).filter((id) => id === 7)).toHaveLength(1)
+  })
+
+  it('concurrent fetches of the same sample share one in-flight request', async () => {
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const getOne = vi.fn(async ({ id }: { resource: string; id: number }) => {
+      await gate
+      return { data: SAMPLES[id] }
+    })
+    const cache = createSampleCache()
+    const both = Promise.all([
+      fetchSampleMaps({ getOne }, wellA, cache),
+      fetchSampleMaps({ getOne }, wellB, cache),
+    ])
+    release()
+    const [a, b] = await both
+    expect(ids(getOne).filter((id) => id === 7)).toHaveLength(1)
+    expect(getOne).toHaveBeenCalledTimes(3)
+    expect(a.staffBySampleId[7]).toBe('Ethan Mamer')
+    expect(b.staffBySampleId[7]).toBe('Ethan Mamer')
+  })
+
+  it('a failed fetch is not cached: a later call in the same run retries it', async () => {
+    let fail = true
+    const getOne = vi.fn(async ({ id }: { resource: string; id: number }) => {
+      if (id === 7 && fail) throw new Error('offline')
+      return { data: SAMPLES[id] }
+    })
+    const cache = createSampleCache()
+    const first = await fetchSampleMaps({ getOne }, wellA, cache)
+    expect(first.sampleMethodsBySampleId).toEqual({ 6: 'Steel tape' })
+    fail = false
+    const second = await fetchSampleMaps({ getOne }, wellA, cache)
+    expect(second.sampleMethodsBySampleId).toEqual({ 7: 'Electric tape', 6: 'Steel tape' })
+    expect(ids(getOne).filter((id) => id === 7)).toHaveLength(2)
+    expect(ids(getOne).filter((id) => id === 6)).toHaveLength(1)
+  })
+
+  it('a new run starts with a fresh cache', async () => {
+    const p = provider()
+    await fetchSampleMaps(p, wellA, createSampleCache())
+    await fetchSampleMaps(p, wellA, createSampleCache())
+    expect(ids(p.getOne).filter((id) => id === 7)).toHaveLength(2)
+  })
+
+  it('cached maps equal uncached maps', async () => {
+    const cache = createSampleCache()
+    const cachedA = await fetchSampleMaps(provider(), wellA, cache)
+    const cachedB = await fetchSampleMaps(provider(), wellB, cache)
+    expect(cachedA).toEqual(await fetchSampleMaps(provider(), wellA))
+    expect(cachedB).toEqual(await fetchSampleMaps(provider(), wellB))
+  })
+
+  it('without a cache (single-well paths) every call goes to the provider, as before', async () => {
+    const p = provider()
+    await fetchSampleMaps(p, wellA)
+    await fetchSampleMaps(p, wellA)
+    expect(p.getOne).toHaveBeenCalledTimes(4)
   })
 })

@@ -129,9 +129,10 @@ const resourcePolicies: Record<string, ResourcePolicy> = {
     show: editorRoles,
     delete: adminRoles,
   },
-  // Editors produce the owner-facing field sheet, as they do the chemistry
-  // report beside it on the well page.
-  'ocotillo.thing-well-pdf-preview': { list: editorRoles, show: editorRoles },
+  // The owner-facing field sheet is viewable by all who can view AMP wells;
+  // the preview route and download follow `viewerRoles`. The chemistry report
+  // beside it on the well page remains editor-only.
+  'ocotillo.thing-well-pdf-preview': { list: viewerRoles, show: viewerRoles },
   'ocotillo.thing-well-batch-export': { list: viewerRoles, show: viewerRoles },
   'ocotillo.thing-well-projects': { list: viewerRoles, show: viewerRoles },
   'ocotillo.asset-unassociated': {

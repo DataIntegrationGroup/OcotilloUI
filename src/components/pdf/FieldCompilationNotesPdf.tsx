@@ -16,7 +16,7 @@ export const FieldCompilationNotesPdf = ({
   staffBySampleId = {},
   includeConfidentialContacts = true,
   standalone = true,
-  includeOwnerPage = standalone,
+  includeOwnerPage = false,
   qrDataUrl,
   mapsQrDataUrl,
   fieldStaffContact,
@@ -34,16 +34,15 @@ export const FieldCompilationNotesPdf = ({
   staffBySampleId?: Record<number, string>
   includeConfidentialContacts?: boolean
   /**
-   * true (default): a complete <Document> — field sheet + owner leave-behind.
-   * false: bare field-sheet <Page> for embedding in a parent document (batch
-   * export); the owner page stays behind this flag.
+   * Document wrapping only. true (default): pages wrapped in their own
+   * <Document>. false: bare <Page>s for a parent document (batch export).
+   * Does not decide which pages print — that is `includeOwnerPage`.
    */
   standalone?: boolean
   /**
-   * Page 2 (owner leave-behind). Defaults to `standalone`: the single-well
-   * preview and download include it, batch embeds start without it. Both
-   * surfaces expose an Owner Sheet toggle (mockup: wells PDF preview rail,
-   * batch export dialog) that sets this explicitly.
+   * Page 2 (owner leave-behind). Off unless the caller asks: single-well
+   * preview and download pass true (the preview's Owner Sheet toggle can turn
+   * it off); batch passes its dialog value, which starts false.
    */
   includeOwnerPage?: boolean
   qrDataUrl?: string
@@ -60,7 +59,10 @@ export const FieldCompilationNotesPdf = ({
   fieldStaffContact?: IContact
   /** Chart-title year span from the full history (useWellCompilationData). */
   yearSpan?: string
-  /** 24-hour line on page 2; falls back to the page's placeholder number. */
+  /**
+   * 24-hour line on page 2. Falls back to the well's NM OSE contact phone;
+   * with neither, the line is omitted (never a placeholder).
+   */
   hotlinePhone?: string
 }) => {
   const pages = (

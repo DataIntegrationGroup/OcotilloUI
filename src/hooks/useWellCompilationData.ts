@@ -21,8 +21,8 @@ import { useWellDetails } from './useWellDetails'
  *  - Printed history (Last Measurements, page-2 readings): the newest field
  *    events from `thing/water-well/{id}/details` — the shipped, verified
  *    download path (well-show.tsx).
- *  - Chart series and year span: the full `observation/groundwater-level`
- *    history, every page.
+ *  - Chart series and year span: derived from the same field-event set
+ *    as the rows (one dot per visit; no logger trace).
  */
 
 /**
@@ -77,28 +77,26 @@ export const buildCompilationRows = (
       .flatMap((event) =>
         (event?.field_activities ?? []).flatMap((activity) =>
           (activity.samples ?? []).flatMap((sample) =>
-            (sample.observations ?? []).map(
-              (observation): CompilationRow => {
-                const status = levelStatusOf(observation as StatusSource)
-                return {
-                  ...observation,
-                  depth_to_water_bgs: observation.depth_to_water_bgs ?? undefined,
-                  measuring_point_height:
-                    observation.measuring_point_height ?? undefined,
-                  value: observation.value ?? undefined,
-                  level_status: status || null,
-                  water_level_method: sample.sample_method ?? undefined,
-                  water_level_status:
-                    observation.groundwater_level_reason ?? undefined,
-                  water_level_measuring_staff: sample.contact?.name ?? undefined,
-                  water_level_staff_contact: sample.contact ?? undefined,
-                  water_level_notes:
-                    sample.notes ?? activity.notes ?? event?.notes ?? undefined,
-                  water_level_data_quality:
-                    observation.nma_data_quality ?? undefined,
-                } as CompilationRow
-              }
-            )
+            (sample.observations ?? []).map((observation): CompilationRow => {
+              const status = levelStatusOf(observation as StatusSource)
+              return {
+                ...observation,
+                depth_to_water_bgs: observation.depth_to_water_bgs ?? undefined,
+                measuring_point_height:
+                  observation.measuring_point_height ?? undefined,
+                value: observation.value ?? undefined,
+                level_status: status || null,
+                water_level_method: sample.sample_method ?? undefined,
+                water_level_status:
+                  observation.groundwater_level_reason ?? undefined,
+                water_level_measuring_staff: sample.contact?.name ?? undefined,
+                water_level_staff_contact: sample.contact ?? undefined,
+                water_level_notes:
+                  sample.notes ?? activity.notes ?? event?.notes ?? undefined,
+                water_level_data_quality:
+                  observation.nma_data_quality ?? undefined,
+              } as CompilationRow
+            })
           )
         )
       )
@@ -122,6 +120,8 @@ export type WellCompilationModel = {
 }
 
 /** The adapter: the only place rows, chart series and year span are derived. */
+
+/** The adapter: the only place rows, chart series and year span are derived. */
 export const buildWellCompilationModel = ({
   well,
   fieldEvents,
@@ -129,13 +129,16 @@ export const buildWellCompilationModel = ({
 }: {
   well: Pick<IWell, 'id' | 'name'> | null | undefined
   fieldEvents: readonly (IFieldEvent | null | undefined)[] | null | undefined
-  history: readonly Partial<IObservation>[] | null | undefined
+  /** Kept for the fetch path only — model derivation uses field events. */
+  history?: readonly Partial<IObservation>[] | null | undefined
 }): WellCompilationModel => {
-  const fullHistory = history ?? []
+  // C29/C30: one dot per field visit. Chart series and year span are
+  // derived from the same rows the tables print, so the counts cannot drift.
+  const rows = buildCompilationRows(fieldEvents)
   return {
-    rows: buildCompilationRows(fieldEvents),
-    chartSeries: buildHydrographDatasource(well, fullHistory),
-    yearSpan: yearSpanOf(fullHistory),
+    rows,
+    chartSeries: buildHydrographDatasource(well, rows),
+    yearSpan: yearSpanOf(rows),
   }
 }
 
@@ -174,14 +177,20 @@ export const observationHistoryQuery = (
   provider: ListProvider,
   thingId: string | number | undefined
 ) => ({
-  queryKey: ['fcn-observation-history', thingId == null ? '' : String(thingId)] as const,
+  queryKey: [
+    'fcn-observation-history',
+    thingId == null ? '' : String(thingId),
+  ] as const,
   queryFn: () => fetchObservationHistory(provider, thingId as string | number),
   staleTime: 5 * 60 * 1000,
   gcTime: 10 * 60 * 1000,
 })
 
 type DetailsProvider = ListProvider & {
-  custom?: (params: { url: string; method: 'get' }) => Promise<{ data: unknown }>
+  custom?: (params: {
+    url: string
+    method: 'get'
+  }) => Promise<{ data: unknown }>
 }
 
 /** Batch export: details + full history for one well, then the adapter. */
@@ -193,9 +202,15 @@ export const fetchWellCompilationData = async (
     throw new Error('Ocotillo data provider custom method is not available')
   }
   const [detailsResult, history] = await Promise.all([
-    provider.custom({ url: `thing/water-well/${wellId}/details`, method: 'get' }),
+    provider.custom({
+      url: `thing/water-well/${wellId}/details`,
+      method: 'get',
+    }),
     fetchObservationHistory(provider, wellId).catch((error) => {
-      console.warn(`Failed to load observation history for well ${wellId}`, error)
+      console.warn(
+        `Failed to load observation history for well ${wellId}`,
+        error
+      )
       return [] as Partial<IObservation>[]
     }),
   ])
@@ -218,7 +233,10 @@ export const useWellCompilationData = (
   const dataProvider = useDataProvider()
   const details = useWellDetails(thingId)
   const history = useQuery({
-    ...observationHistoryQuery(dataProvider('ocotillo') as ListProvider, thingId),
+    ...observationHistoryQuery(
+      dataProvider('ocotillo') as ListProvider,
+      thingId
+    ),
     enabled: Boolean(thingId),
   })
 

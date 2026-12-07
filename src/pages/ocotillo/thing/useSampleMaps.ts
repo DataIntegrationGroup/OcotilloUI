@@ -110,19 +110,54 @@ export const buildSampleMaps = (
 })
 
 type SampleGetOne = (params: { resource: string; id: number }) => Promise<{ data: unknown }>
+type SampleProvider = { getOne: SampleGetOne }
+
+/**
+ * Per-run sample cache (BDMS-1637). One instance per batch export run: wells
+ * that share a sample, and concurrent bundle fetches asking for the same one,
+ * make a single `ocotillo.sample` getOne. The in-flight promise is what is
+ * cached, so concurrent callers share it; a rejected fetch is evicted, so a
+ * later call in the same run retries instead of replaying the failure. A new
+ * run builds a new cache, so nothing leaks between runs.
+ */
+export const createSampleCache = () => {
+  const bySampleId = new Map<number, Promise<{ data: unknown }>>()
+  return {
+    getOne(provider: SampleProvider, id: number): Promise<{ data: unknown }> {
+      const hit = bySampleId.get(id)
+      if (hit) return hit
+      const request = provider.getOne({ resource: 'ocotillo.sample', id })
+      bySampleId.set(id, request)
+      request.catch(() => {
+        if (bySampleId.get(id) === request) bySampleId.delete(id)
+      })
+      return request
+    },
+    get size() {
+      return bySampleId.size
+    },
+  }
+}
+
+export type SampleCache = ReturnType<typeof createSampleCache>
 
 /**
  * Fetch the samples behind the newest observations with the existing
  * `ocotillo.sample` getOne call and build both maps. Failed fetches are
- * skipped (those cells print blank) rather than failing the sheet.
+ * skipped (those cells print blank) rather than failing the sheet. With a
+ * `cache` (batch export), each sample is fetched once per run; without one
+ * (single-well preview / download) every call goes to the provider, as before.
  */
 export const fetchSampleMaps = async (
-  provider: { getOne: SampleGetOne },
-  observations: readonly ObservationLike[]
+  provider: SampleProvider,
+  observations: readonly ObservationLike[],
+  cache?: SampleCache
 ) => {
   const sampleIds = latestSampleIds(observations)
   const settled = await Promise.allSettled(
-    sampleIds.map((id) => provider.getOne({ resource: 'ocotillo.sample', id }))
+    sampleIds.map((id) =>
+      cache ? cache.getOne(provider, id) : provider.getOne({ resource: 'ocotillo.sample', id })
+    )
   )
   const samples = settled
     .map((result, index) =>

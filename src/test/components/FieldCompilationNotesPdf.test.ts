@@ -168,10 +168,17 @@ describe('formatContactPhones', () => {
   })
 })
 
+/**
+ * Single-well surface (preview / well-page download): the owner page is opt-in
+ * on the component and these callers pass `includeOwnerPage` true.
+ */
+const singleWell = (props: Record<string, unknown>) =>
+  createElement(FieldCompilationNotesPdf, { includeOwnerPage: true, ...props } as any)
+
 describe('FieldCompilationNotesPdf', () => {
   it('renders all expected pages and content when no hydrograph image is provided', async () => {
     const pdfBlob = await pdf(
-      createElement(FieldCompilationNotesPdf, {
+      singleWell({
         well: makeWell(),
         contacts: [makeContact([])],
         assets: [],
@@ -243,7 +250,7 @@ describe('FieldCompilationNotesPdf', () => {
 
   it ('does not render the old retired sheet-2 content (HOLD - CUT / General Field Notes)', async () => {
     const pdfBlob = await pdf(
-      createElement(FieldCompilationNotesPdf, {
+      singleWell({
         well: makeWell(),
         contacts: [],
         assets: [],
@@ -261,7 +268,7 @@ describe('FieldCompilationNotesPdf', () => {
 
   it ('shows QR placeholder and "Hydrograph unavailable" when no image or qrDataUrl', async () => {
     const pdfBlob = await pdf(
-      createElement(FieldCompilationNotesPdf, {
+      singleWell({
         well: makeWell(),
         contacts: [],
         assets: [],
@@ -279,7 +286,7 @@ describe('FieldCompilationNotesPdf', () => {
 
   it ('renders hydrograph image when provided', async () => {
     const pdfBlob = await pdf(
-      createElement(FieldCompilationNotesPdf, {
+      singleWell({
         well: makeWell(),
         contacts: [],
         assets: [],
@@ -298,7 +305,7 @@ describe('FieldCompilationNotesPdf', () => {
 
   it('renders hydrograph image when provided', async () => {
     const pdfBlob = await pdf(
-      createElement(FieldCompilationNotesPdf, {
+      singleWell({
         well: makeWell(),
         contacts: [],
         assets: [],
@@ -317,7 +324,7 @@ describe('FieldCompilationNotesPdf', () => {
 
   it('renders empty states when no assets / observations / sensor data', async () => {
     const pdfBlob = await pdf(
-      createElement(FieldCompilationNotesPdf, {
+      singleWell({
         well: makeWell(),
         contacts: [],
         assets: [],
@@ -336,7 +343,7 @@ describe('FieldCompilationNotesPdf', () => {
 
   it('renders with confidential contacts excluded', async () => {
     const pdfBlob = await pdf(
-      createElement(FieldCompilationNotesPdf, {
+      singleWell({
         well: makeWell(),
         contacts: [
           { ...makeContact([]), release_status: 'confidential' } as any,
@@ -356,7 +363,7 @@ describe('FieldCompilationNotesPdf', () => {
 
   it('renders with empty fields when well has no data', async () => {
     const pdfBlob = await pdf(
-      createElement(FieldCompilationNotesPdf, {
+      singleWell({
         well: {
           ...makeWell(),
           alternate_ids: [],
@@ -463,6 +470,88 @@ describe('FieldCompilationNotesPdf', () => {
     expect(on.pages[3]).toContain('Your Well')
   })
 
+  // BDMS-1635: `standalone` is Document wrapping only; `includeOwnerPage`
+  // alone decides whether page 2 prints, and it is off unless asked for.
+  describe('owner page contract (standalone × includeOwnerPage)', () => {
+    const base = {
+      well: makeWell(),
+      contacts: [],
+      assets: [],
+      observations: [],
+      sensorDeployments: [],
+      hydrographImage: null,
+    }
+    const render = async (standalone: boolean, includeOwnerPage?: boolean) => {
+      const sheet = createElement(FieldCompilationNotesPdf, {
+        ...base,
+        standalone,
+        ...(includeOwnerPage === undefined ? {} : { includeOwnerPage }),
+      } as any)
+      return extractPdfText(
+        await pdf((standalone ? sheet : createElement(Document, null, sheet)) as any).toBlob()
+      )
+    }
+
+    it.each([
+      [true, true, 2],
+      [true, false, 1],
+      [false, true, 2],
+      [false, false, 1],
+      [true, undefined, 1],
+      [false, undefined, 1],
+    ])('standalone=%s includeOwnerPage=%s -> %i page(s)', async (standalone, owner, expected) => {
+      const { pageCount, pages } = await render(standalone, owner)
+      expect(pageCount).toBe(expected)
+      expect(pages[0]).toContain('Field Compilation Notes')
+      expect(pages[0]).not.toContain('Your Well')
+      if (expected === 2) expect(pages[1]).toContain('Your Well')
+    })
+  })
+
+  describe('24-hour line (no placeholder number)', () => {
+    const ose = {
+      id: 3,
+      name: 'District 1',
+      organization: 'NMOSE',
+      role: 'Agency',
+      release_status: 'public',
+      phones: [{ phone_number: '5050000123', phone_type: 'Office' }],
+    } as unknown as IContact
+    const ownerPage = async (props: Record<string, unknown>) => {
+      const { pages } = await extractPdfText(
+        await pdf(
+          singleWell({
+            well: makeWell(),
+            assets: [],
+            observations: [],
+            sensorDeployments: [],
+            hydrographImage: null,
+            ...props,
+          }) as any
+        ).toBlob()
+      )
+      return pages
+    }
+
+    it('prints the NM OSE contact phone when no caller number is given', async () => {
+      const pages = await ownerPage({ contacts: [ose] })
+      expect(pages[1]).toMatch(/24-hour line\s+\(505\) 000-0123/)
+    })
+
+    it('a caller-supplied number wins over the OSE contact', async () => {
+      const pages = await ownerPage({ contacts: [ose], hotlinePhone: '(505) 000-0999' })
+      expect(pages[1]).toMatch(/24-hour line\s+\(505\) 000-0999/)
+      expect(pages[1]).not.toContain('000-0123')
+    })
+
+    it('omits the line with no OSE contact and no caller number; no 555-01xx anywhere', async () => {
+      const pages = await ownerPage({ contacts: [makeContact([])] })
+      expect(pages).toHaveLength(2)
+      expect(pages[1]).not.toContain('24-hour line')
+      for (const page of pages) expect(page).not.toMatch(/555-01\d\d/)
+    })
+  })
+
   describe('real-data wiring (single-well + batch paths)', () => {
     const readings = [
       { observation_datetime: '2026-10-21T17:00:00Z', depth_to_water_bgs: 39.52, measuring_point_height: 2.1, sample_id: 102 },
@@ -471,7 +560,7 @@ describe('FieldCompilationNotesPdf', () => {
 
     it('prints Last Measurements · Method / Staff from the sample maps (preview + batch)', async () => {
       const pdfBlob = await pdf(
-        createElement(FieldCompilationNotesPdf, {
+        singleWell({
           well: makeWell(),
           contacts: [],
           assets: [],
@@ -535,7 +624,7 @@ describe('FieldCompilationNotesPdf', () => {
         { id: 12, alternate_id: 'G-04218-POD1', alternate_organization: 'NMOSE', relation: 'OSEPOD' },
       ] as any
       const pdfBlob = await pdf(
-        createElement(FieldCompilationNotesPdf, {
+        singleWell({
           well,
           contacts: [],
           assets: [],

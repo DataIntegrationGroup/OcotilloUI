@@ -13,6 +13,7 @@ export const BatchWellSheet = ({
   bundle,
   hydrographImage,
   mapsQrDataUrl,
+  qrDataUrl,
   includeOwnerPage = false,
   includeConfidentialContacts = true,
 }: {
@@ -21,6 +22,8 @@ export const BatchWellSheet = ({
   hydrographImage?: string | null
   /** Page-1 Google Maps QR for this well; null/undefined leaves the slot empty. */
   mapsQrDataUrl?: string | null
+  /** Page-2 Weaver QR (owner page footer); omitted -> placeholder box. */
+  qrDataUrl?: string
   /** Page 2 (owner leave-behind); off for batch embeds by default. */
   includeOwnerPage?: boolean
   includeConfidentialContacts?: boolean
@@ -36,6 +39,7 @@ export const BatchWellSheet = ({
     staffBySampleId={bundle.staffBySampleId}
     yearSpan={bundle.yearSpan}
     mapsQrDataUrl={mapsQrDataUrl ?? null}
+    qrDataUrl={qrDataUrl}
     standalone={false}
     includeOwnerPage={includeOwnerPage}
     includeConfidentialContacts={includeConfidentialContacts}

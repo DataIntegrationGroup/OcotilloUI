@@ -31,6 +31,8 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@/components/ui/tooltip'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Label } from '@/components/ui/label'
 import { useAccessCapabilities, useWellChemistryReport } from '@/hooks'
 import { IContact, IObservation, IWell } from '@/interfaces/ocotillo'
 import { buildPdfFilename, SensorDeploymentRow } from '@/utils'
@@ -89,12 +91,14 @@ export const WellPDFActionsButton = ({
   const {
     isLoading: isPermissionsLoading,
     canViewConfidential,
+    canViewAmp,
     canEditAmp,
   } = useAccessCapabilities()
 
   const [selectedReportType, setSelectedReportType] =
     useState<WellReportType>('field-sheet')
   const [isGenerating, setIsGenerating] = useState(false)
+  const [includeOwnerPage, setIncludeOwnerPage] = useState(true)
   const dataProvider = useDataProvider()
   const queryClient = useQueryClient()
   // Field events for the printed rows: the same cached details query the
@@ -103,11 +107,15 @@ export const WellPDFActionsButton = ({
   // Page-2 hydrograph: the shared awaited builder (no chart surface here).
   const hydrograph = useHydrographPdf()
 
-  // Each report carries its own gate, matching its route's access policy
-  // (`ocotillo.thing-well-pdf-preview`, `ocotillo.chemistry-report`). Both are
-  // an editor's today. The actions below check the selected report's flag, so
-  // changing one gate here moves the menu and the buttons together.
-  const canProduceFieldSheet = canEditAmp
+  // Each report carries its own gates. The field-sheet preview follows the
+  // resource policy (`ocotillo.thing-well-pdf-preview`, now `viewerRoles` —
+  // BDMS-1636): anyone who can view AMP wells may preview it. Previews follow
+  // their route's access policy, but chemistry-report stays editor-only.
+  // The field-sheet download is not AMP-edit gated (ruling F, BDMS-1636):
+  // anyone who can view AMP wells may download it, and confidential contacts
+  // stay behind `canViewConfidential` inside the sheet.
+  const canPreviewFieldSheet = canViewAmp
+  const canDownloadFieldSheet = canViewAmp
   const canProduceChemistryReport = canEditAmp
 
   const {
@@ -140,9 +148,12 @@ export const WellPDFActionsButton = ({
 
   const isChemistry = reportType === 'chemistry-report'
 
-  const canProduceSelectedReport = isChemistry
+  const canPreviewSelectedReport = isChemistry
     ? canProduceChemistryReport
-    : canProduceFieldSheet
+    : canPreviewFieldSheet
+  const canDownloadSelectedReport = isChemistry
+    ? canProduceChemistryReport
+    : canDownloadFieldSheet
 
   // Waiting on the year is the one thing that has to hold the actions back,
   // since acting early would report on the wrong one.
@@ -151,13 +162,13 @@ export const WellPDFActionsButton = ({
   const previewDisabled =
     isPreviewLoading ||
     isPermissionsLoading ||
-    !canProduceSelectedReport ||
+    !canPreviewSelectedReport ||
     isChemistryYearPending
 
   const downloadDisabled =
     isDownloadLoading ||
     isPermissionsLoading ||
-    !canProduceSelectedReport ||
+    !canDownloadSelectedReport ||
     isGenerating ||
     isChemistryYearPending
 
@@ -224,6 +235,7 @@ export const WellPDFActionsButton = ({
         staffBySampleId={sampleMaps.staffBySampleId}
         qrDataUrl={qrDataUrl}
         mapsQrDataUrl={mapsQrDataUrl}
+        includeOwnerPage={includeOwnerPage}
       />
     ).toBlob()
 
@@ -273,7 +285,7 @@ export const WellPDFActionsButton = ({
   }
 
   const handleDownload = async () => {
-    if (!well?.id) return
+    if (!well?.id || downloadDisabled) return
 
     try {
       setIsGenerating(true)
@@ -376,6 +388,20 @@ export const WellPDFActionsButton = ({
         <TooltipContent side="bottom">{downloadTooltip}</TooltipContent>
       </Tooltip>
     </div>
+      {isChemistry ? null : (
+        <label
+          htmlFor="well-owner-sheet"
+          className="inline-flex items-center gap-1.5 mt-1 ml-1 text-xs text-muted-foreground cursor-pointer"
+        >
+          <Checkbox
+            checked={includeOwnerPage}
+            onCheckedChange={(v) => setIncludeOwnerPage(v === true)}
+            id="well-owner-sheet"
+            className="size-3.5"
+          />
+          <span>Include owner sheet</span>
+        </label>
+      )}
     {hydrograph.element}
     </>
   )
