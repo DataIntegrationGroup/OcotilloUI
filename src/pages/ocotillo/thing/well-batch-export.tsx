@@ -54,7 +54,6 @@ import {
   type SensorLike,
   safeFilenamePrefix,
 } from '@/utils'
-import { BatchWellSheet } from './BatchWellSheet'
 import { BatchRouteMap } from './components/BatchRouteMap'
 import { ExportDialog } from './components/ExportDialog'
 import { createSampleCache, fetchSampleMaps, type SampleCache } from './useSampleMaps'
@@ -549,6 +548,44 @@ export const WellBatchExport = () => {
   }
 
   /**
+   * The one render path for this page (BDMS-1636): one well's bundle as the
+   * shared FieldSheetDocument. The chip download renders it standalone; the
+   * batch embeds one per well (standalone={false}) in a parent document.
+   * Owner page and confidential contacts follow this page's toggle and the
+   * user's access, for both.
+   */
+  const renderFieldSheet = (
+    bundle: WellBundle,
+    opts: {
+      standalone: boolean
+      hydrographImage: string | null
+      qrDataUrl?: string
+      mapsQrDataUrl: string | null
+    }
+  ) => (
+    <FieldSheetDocument
+      key={bundle.well.id}
+      well={bundle.well}
+      contacts={bundle.contacts}
+      assets={bundle.assets}
+      observations={bundle.observations}
+      sensorDeployments={bundle.sensorDeployments}
+      sampleMethodsBySampleId={bundle.sampleMethodsBySampleId}
+      staffBySampleId={bundle.staffBySampleId}
+      yearSpan={bundle.yearSpan}
+      hydrographImage={opts.hydrographImage}
+      qrDataUrl={opts.qrDataUrl}
+      mapsQrDataUrl={opts.mapsQrDataUrl}
+      standalone={opts.standalone}
+      includeOwnerPage={includeOwnerPage}
+      includeConfidentialContacts={canViewConfidential}
+    />
+  )
+
+  /** Every PDF this page produces goes through here. */
+  const renderPdfBlob = (doc: Parameters<typeof pdf>[0]) => pdf(doc).toBlob()
+
+  /**
    * One well's sheet from its chip, through the same pipeline as the well
    * page: compilation adapter (fetchBundle → fetchWellCompilationData) →
    * FieldSheetDocument → blob, named like the well page's download.
@@ -564,23 +601,14 @@ export const WellBatchExport = () => {
         buildWellMapsQrDataUrl(bundle.well),
         hydrograph.build(bundle.chartSeries),
       ])
-      const blob = await pdf(
-        <FieldSheetDocument
-          well={bundle.well}
-          contacts={bundle.contacts}
-          assets={bundle.assets}
-          observations={bundle.observations}
-          sensorDeployments={bundle.sensorDeployments}
-          sampleMethodsBySampleId={bundle.sampleMethodsBySampleId}
-          staffBySampleId={bundle.staffBySampleId}
-          yearSpan={bundle.yearSpan}
-          hydrographImage={hydrographImageOf(hydrographResult)}
-          qrDataUrl={qrDataUrl}
-          mapsQrDataUrl={mapsQrDataUrl}
-          includeOwnerPage={includeOwnerPage}
-          includeConfidentialContacts={canViewConfidential}
-        />
-      ).toBlob()
+      const blob = await renderPdfBlob(
+        renderFieldSheet(bundle, {
+          standalone: true,
+          hydrographImage: hydrographImageOf(hydrographResult),
+          qrDataUrl,
+          mapsQrDataUrl,
+        })
+      )
       const filename = buildPdfFilename(bundle.well)
       const url = URL.createObjectURL(blob)
       const link = document.createElement('a')
@@ -742,24 +770,21 @@ export const WellBatchExport = () => {
       const mapsQrByWellId = await mapsQrPromise
       const weaverQrByWellId = await weaverQrPromise
 
-      const blob = await pdf(
+      const blob = await renderPdfBlob(
         <OcotilloDocument
           title={baseFilename}
           subject="Batch Well Field Data Report"
         >
-          {bundlesForExport.map((bundle) => (
-            <BatchWellSheet
-              key={bundle.well.id}
-              bundle={bundle}
-              hydrographImage={hydrographImages[bundle.well.id] ?? null}
-              mapsQrDataUrl={mapsQrByWellId[bundle.well.id] ?? null}
-              qrDataUrl={weaverQrByWellId[bundle.well.id]}
-              includeOwnerPage={includeOwnerPage}
-              includeConfidentialContacts={canViewConfidential}
-            />
-          ))}
+          {bundlesForExport.map((bundle) =>
+            renderFieldSheet(bundle, {
+              standalone: false,
+              hydrographImage: hydrographImages[bundle.well.id] ?? null,
+              qrDataUrl: weaverQrByWellId[bundle.well.id],
+              mapsQrDataUrl: mapsQrByWellId[bundle.well.id] ?? null,
+            })
+          )}
         </OcotilloDocument>
-      ).toBlob()
+      )
 
       const url = URL.createObjectURL(blob)
       const link = document.createElement('a')

@@ -50,6 +50,8 @@ import type { IContact, IWell } from '@/interfaces/ocotillo'
 const loadApp = async () => ({
   ...(await import('../src/components/pdf/chemistry/wellQrCode')),
   ...(await import('../src/components/pdf/fieldCompilation')),
+  // The page policy, to assert each fixture's page count (BDMS-1635).
+  pagesFor: (await import('../src/components/pdf/fieldCompilation/FieldSheetDocument')).pagesFor,
   ...(await import('../src/components/pdf/OcotilloDocument')),
   ...(await import('../src/hooks/useWellCompilationData')),
 })
@@ -59,6 +61,7 @@ let buildWellMapsQrDataUrl: App['buildWellMapsQrDataUrl']
 let FieldSheetDocument: App['FieldSheetDocument']
 let OcotilloDocument: App['OcotilloDocument']
 let buildWellCompilationModel: App['buildWellCompilationModel']
+let pagesFor: App['pagesFor']
 
 const execAsync = promisify(exec)
 
@@ -484,9 +487,14 @@ async function renderFixtures(dir: string, out: string): Promise<void> {
   await fs.mkdir(out, { recursive: true })
   const names = (await fs.readdir(dir)).filter((f) => f.endsWith('.json')).sort()
   const manifest: Array<Record<string, unknown>> = []
+  const wrongPageCounts: string[] = []
   for (const file of names) {
     const fixture = JSON.parse(await readFile(path.join(dir, file), 'utf8')) as Fixture
     const files: Record<string, number> = {}
+    // Page contract: each well prints pagesFor(options) pages (single well
+    // with owner = 2, without = 1, batch embed = 1 per well).
+    const expectedPages =
+      (fixture.batch ?? [fixture]).length * pagesFor(fixture.options).length
     // Two independent renders: each is rasterised at its own resolution, and
     // the pair doubles as a determinism check.
     for (const dpi of [72, 150]) {
@@ -494,12 +502,18 @@ async function renderFixtures(dir: string, out: string): Promise<void> {
       const name = `${fixture.name}-${dpi}.pdf`
       await writeFile(path.join(out, name), buffer)
       files[name] = buffer.length
+      const pages = (buffer.toString('latin1').match(/\/Type\s*\/Page(?!s)/g) ?? []).length
+      if (pages !== expectedPages) wrongPageCounts.push(`${name}: ${pages} pages, expected ${expectedPages}`)
     }
-    manifest.push({ name: fixture.name, description: fixture.description, printedAt: fixture.printedAt, options: fixture.options, files })
+    manifest.push({ name: fixture.name, description: fixture.description, printedAt: fixture.printedAt, options: fixture.options, pages: expectedPages, files })
     console.log(`fixture ${fixture.name}: ${Object.entries(files).map(([f, b]) => `${f} ${b} B`).join(', ')}`)
   }
   await writeFile(path.join(out, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`)
   console.log(`Rendered ${manifest.length} fixtures -> ${out}`)
+  if (wrongPageCounts.length) {
+    throw new Error(`page contract broken:\n  ${wrongPageCounts.join('\n  ')}`)
+  }
+  console.log('Page contract: every fixture prints pagesFor(options) pages per well')
 }
 
 async function main(): Promise<void> {
@@ -522,6 +536,7 @@ async function main(): Promise<void> {
     FieldSheetDocument,
     OcotilloDocument,
     buildWellCompilationModel,
+    pagesFor,
   } = await loadApp())
 
   const fixturesArg = argValue('--fixtures')
