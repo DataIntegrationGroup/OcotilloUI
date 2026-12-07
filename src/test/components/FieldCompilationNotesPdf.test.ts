@@ -3,6 +3,7 @@ import { Document, pdf } from '@react-pdf/renderer'
 import { describe, expect, it } from 'vitest'
 import { inflate } from 'pako'
 import { FieldSheetDocument } from '@/components/pdf/fieldCompilation'
+import { pagesFor } from '@/components/pdf/fieldCompilation/FieldSheetDocument'
 import { buildFieldSheetModel } from '@/components/pdf/fieldCompilation/model/buildFieldSheetModel'
 import type { IContact, IWell } from '@/interfaces/ocotillo'
 import { formatContactPhones } from '@/components/pdf/fieldCompilationPhoneFormatter'
@@ -468,6 +469,16 @@ describe('FieldSheetDocument', () => {
     expect(on.pageCount).toBe(4)
     expect(on.pages[1]).toContain('Your Well')
     expect(on.pages[3]).toContain('Your Well')
+  })
+
+  // BDMS-1635: one owner of the page list (FieldSheetDocument.pagesFor).
+  it.each([
+    [true, true, ['field-sheet', 'owner']],
+    [true, false, ['field-sheet']],
+    [false, true, ['field-sheet', 'owner']],
+    [false, false, ['field-sheet']],
+  ])('pagesFor(standalone=%s, includeOwnerPage=%s)', (standalone, includeOwnerPage, expected) => {
+    expect(pagesFor({ standalone, includeOwnerPage })).toEqual(expected)
   })
 
   // BDMS-1635: `standalone` is Document wrapping only; `includeOwnerPage`

@@ -3,7 +3,26 @@ import type { BaseRecord } from '@refinedev/core'
 import type { IContact, IObservation, IWell } from '@/interfaces/ocotillo'
 import type { SensorDeploymentRow } from '@/utils'
 import { buildPdfFilename } from '@/utils'
+import { buildFieldSheetModel } from './model/buildFieldSheetModel'
 import { FieldSheetPage1 } from './pages/FieldSheetPage1'
+import { OwnerPage } from './pages/OwnerPage'
+
+/** The packet's pages, in print order. */
+export type SheetPage = 'field-sheet' | 'owner'
+
+/**
+ * The single page policy (BDMS-1635). Page 1 always prints; the owner
+ * leave-behind prints only when the caller asks for it. `standalone` is
+ * wrapping only (own <Document> vs bare pages for a parent document) and
+ * never changes the list: single well with owner = 2 pages, without = 1,
+ * batch embed = 1 per well unless the dialog turns the owner page on.
+ */
+export const pagesFor = ({
+  includeOwnerPage,
+}: {
+  standalone: boolean
+  includeOwnerPage: boolean
+}): SheetPage[] => (includeOwnerPage ? ['field-sheet', 'owner'] : ['field-sheet'])
 
 export const FieldSheetDocument = ({
   well,
@@ -71,25 +90,38 @@ export const FieldSheetDocument = ({
    */
   hotlinePhone?: string
 }) => {
+  // One model for every page (page 1, owner page; batch and single alike).
+  const model = buildFieldSheetModel({
+    well,
+    contacts,
+    assets,
+    observations,
+    sensorDeployments,
+    sampleMethodsBySampleId,
+    staffBySampleId,
+    includeConfidentialContacts,
+    yearSpan,
+    printedAt,
+  })
+
   const pages = (
-    <FieldSheetPage1
-      well={well}
-      contacts={contacts}
-      assets={assets}
-      observations={observations}
-      sensorDeployments={sensorDeployments}
-      hydrographImage={hydrographImage}
-      sampleMethodsBySampleId={sampleMethodsBySampleId}
-      staffBySampleId={staffBySampleId}
-      includeConfidentialContacts={includeConfidentialContacts}
-      qrDataUrl={qrDataUrl}
-      mapsQrDataUrl={mapsQrDataUrl}
-      fieldStaffContact={fieldStaffContact}
-      yearSpan={yearSpan}
-      printedAt={printedAt}
-      includeOwnerPage={includeOwnerPage}
-      hotlinePhone={hotlinePhone}
-    />
+    <>
+      {pagesFor({ standalone, includeOwnerPage }).map((page) =>
+        page === 'field-sheet' ? (
+          <FieldSheetPage1 key={page} well={well} model={model} mapsQrDataUrl={mapsQrDataUrl} />
+        ) : (
+          <OwnerPage
+            key={page}
+            well={well}
+            model={model}
+            hydrographImage={hydrographImage}
+            qrDataUrl={qrDataUrl}
+            hotlinePhone={hotlinePhone}
+            fieldStaffContact={fieldStaffContact}
+          />
+        )
+      )}
+    </>
   )
 
   if (!standalone) return pages
