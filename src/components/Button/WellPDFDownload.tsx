@@ -2,7 +2,7 @@ import { pdf } from '@react-pdf/renderer'
 import { BaseRecord, useNotification } from '@refinedev/core'
 import { DownloadIcon } from 'lucide-react'
 import { useState } from 'react'
-import { FieldCompilationNotesPdf } from '@/components'
+import { FieldSheetDocument } from '@/components'
 import {
   buildWeaverQrDataUrl,
   buildWellMapsQrDataUrl,
@@ -66,7 +66,7 @@ export const WellPDFDownloadButton = ({
       ])
 
       const blob = await pdf(
-        <FieldCompilationNotesPdf
+        <FieldSheetDocument
           well={well}
           assets={assets}
           contacts={contacts}

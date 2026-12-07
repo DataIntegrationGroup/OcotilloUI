@@ -1,7 +1,7 @@
 import { Text, View } from '@react-pdf/renderer'
 import type { ComponentProps } from 'react'
-import type { Col } from './columns'
-import { fcnStyles as s } from './styles'
+import type { Col } from '../model/columns'
+import { fcnStyles as s } from '../styles/sheet'
 
 type PdfStyle = NonNullable<ComponentProps<typeof View>['style']>
 type Row = Record<string, string>

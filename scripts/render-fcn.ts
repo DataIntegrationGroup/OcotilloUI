@@ -49,14 +49,14 @@ import type { IContact, IWell } from '@/interfaces/ocotillo'
 // script re-runs itself through vite-node first (see main).
 const loadApp = async () => ({
   ...(await import('../src/components/pdf/chemistry/wellQrCode')),
-  ...(await import('../src/components/pdf/FieldCompilationNotesPdf')),
+  ...(await import('../src/components/pdf/fieldCompilation')),
   ...(await import('../src/components/pdf/OcotilloDocument')),
   ...(await import('../src/hooks/useWellCompilationData')),
 })
 type App = Awaited<ReturnType<typeof loadApp>>
 let buildWeaverQrDataUrl: App['buildWeaverQrDataUrl']
 let buildWellMapsQrDataUrl: App['buildWellMapsQrDataUrl']
-let FieldCompilationNotesPdf: App['FieldCompilationNotesPdf']
+let FieldSheetDocument: App['FieldSheetDocument']
 let OcotilloDocument: App['OcotilloDocument']
 let buildWellCompilationModel: App['buildWellCompilationModel']
 
@@ -441,7 +441,7 @@ const fixtureSheet = async (
   printedAt: Date,
   key?: number
 ) =>
-  createElement(FieldCompilationNotesPdf, {
+  createElement(FieldSheetDocument, {
     key,
     well: sheet.well,
     contacts: sheet.contacts,
@@ -519,7 +519,7 @@ async function main(): Promise<void> {
   ;({
     buildWeaverQrDataUrl,
     buildWellMapsQrDataUrl,
-    FieldCompilationNotesPdf,
+    FieldSheetDocument,
     OcotilloDocument,
     buildWellCompilationModel,
   } = await loadApp())
@@ -553,7 +553,7 @@ async function main(): Promise<void> {
   )
 
   const doc = createElement(
-    FieldCompilationNotesPdf,
+    FieldSheetDocument,
     (sparse
       ? {
           well: {
@@ -610,7 +610,7 @@ async function main(): Promise<void> {
     ...batchWells.map((well) =>
       // The props well-batch-export.tsx passes for one well's bundle
       // (standalone={false} inside the parent document).
-      createElement(FieldCompilationNotesPdf, {
+      createElement(FieldSheetDocument, {
         key: well.id,
         well,
         contacts: makeContacts(),

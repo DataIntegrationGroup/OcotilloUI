@@ -9,7 +9,7 @@ import { DownloadIcon, EyeIcon } from 'lucide-react'
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useParams } from 'react-router'
-import { FieldCompilationNotesPdf } from '@/components'
+import { FieldSheetDocument } from '@/components'
 import {
   buildWeaverQrDataUrl,
   buildWellMapsQrDataUrl,
@@ -222,7 +222,7 @@ export const WellPDFActionsButton = ({
       ])
 
     const blob = await pdf(
-      <FieldCompilationNotesPdf
+      <FieldSheetDocument
         well={well}
         assets={assets}
         contacts={contacts}

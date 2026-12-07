@@ -1,5 +1,6 @@
 import { Text, View } from '@react-pdf/renderer'
-import { RULE_PITCH, fcnStyles as s } from './styles'
+import { fcnStyles as s } from '../styles/sheet'
+import { RULE_PITCH } from '../styles/tokens'
 
 /**
  * Mockup `.ruled-field`: 74 pt label beside a text area. Pass 4/5 (Liz,
@@ -69,4 +70,22 @@ export const NoteSection = ({
       </View>
     </View>
   </>
+)
+
+// Mockup `.wf.inl`: bold label with a 12 pt rule filling the rest of the cell.
+// `bare` is `.wbox.line.bare` — the label sits beside an empty 12 pt write space
+// with no rule of its own (pass 8 Date / Staff).
+export const WInline = ({ label, last, bare }: { label: string; last?: boolean; bare?: boolean }) => (
+  <View
+    style={
+      bare
+        ? [s.wInlineCellBare, last ? {} : s.wInlineGap]
+        : last
+          ? s.wInlineCell
+          : [s.wInlineCell, s.wInlineGap]
+    }
+  >
+    <Text style={bare ? [s.wInlineLabel, s.wInlineLabelBare] : s.wInlineLabel}>{label}</Text>
+    {bare ? <View style={s.wInlineBareBox} /> : <View style={s.wRule} />}
+  </View>
 )

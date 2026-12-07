@@ -3,14 +3,20 @@
  * Well, hydrograph, today's measurement, recent readings, contact footer with
  * the Weaver QR). Whether it prints is the caller's choice (`includeOwnerPage`).
  */
+
 import { Image, Page, Path, Rect, Svg, Text, View } from '@react-pdf/renderer'
 import type { IContact, IWell } from '@/interfaces/ocotillo'
 import { buildWeaverLocationUrl } from '@/utils/wellPublicUrls'
-import { READING_COLS } from './columns'
-import type { FieldSheetModel } from './FieldCompilationNotesPage'
-import { PdfTable as Tbl } from './PdfTable'
-import { emailOf, FCN_TEAM_EMAIL, fixed, mobileOf, oseOf, siteNameOf, text, unitOf } from './sheetFormat'
-import { FCN_TOKENS, FONT, FONT_BOLD, fcnStyles as s } from './styles'
+import { READING_COLS } from '../model/columns'
+import { emailOf, FCN_TEAM_EMAIL, fixed, mobileOf, oseOf, siteNameOf, text, unitOf } from '../model/format'
+import type { FieldSheetModel } from '../model/types'
+import { PdfTable as Tbl } from '../primitives/PdfTable'
+import { ownerStyles } from '../styles/owner'
+import { fcnStyles } from '../styles/sheet'
+import { FCN_TOKENS, FONT, FONT_BOLD } from '../styles/tokens'
+
+// Shared sheet keys plus the owner-only ones, under the one name the JSX uses.
+const s = { ...fcnStyles, ...ownerStyles }
 
 const Logo = () => (
   <Svg width={80} height={50} viewBox="0 0 80 50" style={s.hdr2Logo}>
@@ -30,7 +36,7 @@ const InfoKv = ({ k, v, gap, flex }: { k: string; v: string; gap?: boolean; flex
   </View>
 )
 
-export const FieldCompilationNotesLeaveBehindPage = ({
+export const OwnerPage = ({
   well,
   model,
   hydrographImage,

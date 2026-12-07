@@ -4,10 +4,8 @@
  */
 import { Font } from '@react-pdf/renderer'
 import { describe, expect, it } from 'vitest'
-import {
-  buildFieldSheetModel,
-  unitOf,
-} from '@/components/pdf/fieldCompilation/FieldCompilationNotesPage'
+import { buildFieldSheetModel } from '@/components/pdf/fieldCompilation/model/buildFieldSheetModel'
+import { unitOf } from '@/components/pdf/fieldCompilation/model/format'
 import { PDF_FONT, PDF_FONT_HEADING } from '@/components/pdf/fonts'
 import { buildBatchFilename, localDateStamp } from '@/utils/WellBatchExport'
 

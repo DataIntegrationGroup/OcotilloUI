@@ -72,7 +72,7 @@ vi.mock('@/hooks', () => ({
 }))
 vi.mock('@/components', () => {
   return {
-    FieldCompilationNotesPdf: (props: any) => {
+    FieldSheetDocument: (props: any) => {
       pdfProps.push(props)
       return null
     },
@@ -100,7 +100,7 @@ vi.mock('@/components/HydrographPngExporter', async () => {
 
 import { WellShowPdfPreview } from '@/pages/ocotillo/thing/well-show-pdf-preview'
 
-describe('WellShowPdfPreview → FieldCompilationNotesPdf', () => {
+describe('WellShowPdfPreview → FieldSheetDocument', () => {
   it('does not offer a chemistry report type to viewers', () => {
     render(<WellShowPdfPreview />)
 

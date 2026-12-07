@@ -3,9 +3,9 @@ import type { BaseRecord } from '@refinedev/core'
 import type { IContact, IObservation, IWell } from '@/interfaces/ocotillo'
 import type { SensorDeploymentRow } from '@/utils'
 import { buildPdfFilename } from '@/utils'
-import FieldCompilationNotesPage from './fieldCompilation/FieldCompilationNotesPage'
+import { FieldSheetPage1 } from './pages/FieldSheetPage1'
 
-export const FieldCompilationNotesPdf = ({
+export const FieldSheetDocument = ({
   well,
   contacts,
   assets,
@@ -72,7 +72,7 @@ export const FieldCompilationNotesPdf = ({
   hotlinePhone?: string
 }) => {
   const pages = (
-    <FieldCompilationNotesPage
+    <FieldSheetPage1
       well={well}
       contacts={contacts}
       assets={assets}

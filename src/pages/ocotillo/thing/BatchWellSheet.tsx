@@ -2,11 +2,11 @@
  * One well's field sheet inside the batch-export document.
  *
  * Owns the `standalone={false}` mapping so the shared
- * FieldCompilationNotesPdf stops accreting batch-only props. Stand-in for a
+ * FieldSheetDocument stops accreting batch-only props. Stand-in for a
  * dedicated batch renderer: delete or merge this file once the batch output
  * is settled with the team.
  */
-import { FieldCompilationNotesPdf } from '@/components/pdf/FieldCompilationNotesPdf'
+import { FieldSheetDocument } from '@/components/pdf/fieldCompilation'
 import type { WellBundle } from '@/interfaces/ocotillo'
 
 export const BatchWellSheet = ({
@@ -28,7 +28,7 @@ export const BatchWellSheet = ({
   includeOwnerPage?: boolean
   includeConfidentialContacts?: boolean
 }) => (
-  <FieldCompilationNotesPdf
+  <FieldSheetDocument
     well={bundle.well}
     contacts={bundle.contacts}
     assets={bundle.assets}

@@ -2,8 +2,8 @@ import { createElement } from 'react'
 import { Document, pdf } from '@react-pdf/renderer'
 import { describe, expect, it } from 'vitest'
 import { inflate } from 'pako'
-import { FieldCompilationNotesPdf } from '@/components/pdf/FieldCompilationNotesPdf'
-import { buildFieldSheetModel } from '@/components/pdf/fieldCompilation/FieldCompilationNotesPage'
+import { FieldSheetDocument } from '@/components/pdf/fieldCompilation'
+import { buildFieldSheetModel } from '@/components/pdf/fieldCompilation/model/buildFieldSheetModel'
 import type { IContact, IWell } from '@/interfaces/ocotillo'
 import { formatContactPhones } from '@/components/pdf/fieldCompilationPhoneFormatter'
 import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs'
@@ -173,9 +173,9 @@ describe('formatContactPhones', () => {
  * on the component and these callers pass `includeOwnerPage` true.
  */
 const singleWell = (props: Record<string, unknown>) =>
-  createElement(FieldCompilationNotesPdf, { includeOwnerPage: true, ...props } as any)
+  createElement(FieldSheetDocument, { includeOwnerPage: true, ...props } as any)
 
-describe('FieldCompilationNotesPdf', () => {
+describe('FieldSheetDocument', () => {
   it('renders all expected pages and content when no hydrograph image is provided', async () => {
     const pdfBlob = await pdf(
       singleWell({
@@ -391,7 +391,7 @@ describe('FieldCompilationNotesPdf', () => {
       createElement(
         Document,
         null,
-        createElement(FieldCompilationNotesPdf, {
+        createElement(FieldSheetDocument, {
           well: makeWell(),
           contacts: [],
           assets: [],
@@ -413,7 +413,7 @@ describe('FieldCompilationNotesPdf', () => {
     const render = async (includeOwnerPage: boolean) =>
       extractPdfText(
         await pdf(
-          createElement(FieldCompilationNotesPdf, {
+          createElement(FieldSheetDocument, {
             well: makeWell(),
             contacts: [],
             assets: [],
@@ -443,7 +443,7 @@ describe('FieldCompilationNotesPdf', () => {
             Document,
             null,
             ...[1, 2].map((id) =>
-              createElement(FieldCompilationNotesPdf, {
+              createElement(FieldSheetDocument, {
                 key: id,
                 well: { ...makeWell(), id },
                 contacts: [],
@@ -482,7 +482,7 @@ describe('FieldCompilationNotesPdf', () => {
       hydrographImage: null,
     }
     const render = async (standalone: boolean, includeOwnerPage?: boolean) => {
-      const sheet = createElement(FieldCompilationNotesPdf, {
+      const sheet = createElement(FieldSheetDocument, {
         ...base,
         standalone,
         ...(includeOwnerPage === undefined ? {} : { includeOwnerPage }),

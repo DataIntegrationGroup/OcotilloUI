@@ -67,7 +67,7 @@ vi.mock('@react-pdf/renderer', () => ({
 
 vi.mock('@/components', () => ({
   WellPDF: () => null,
-  FieldCompilationNotesPdf: () => null,
+  FieldSheetDocument: () => null,
 }))
 
 // Offscreen chart stand-in (driven by hydrographPdf.useHydrographPdf): 'ready'

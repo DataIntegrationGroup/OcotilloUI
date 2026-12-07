@@ -24,7 +24,7 @@ import { pdf } from '@react-pdf/renderer'
 import { BaseRecord, useDataProvider, useNotification } from '@refinedev/core'
 import { List, useAutocomplete } from '@refinedev/mui'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { FieldCompilationNotesPdf, OcotilloDocument } from '@/components'
+import { FieldSheetDocument, OcotilloDocument } from '@/components'
 import { AppBreadcrumb } from '@/components/AppBreadcrumb'
 import {
   buildWeaverQrDataUrl,
@@ -551,7 +551,7 @@ export const WellBatchExport = () => {
   /**
    * One well's sheet from its chip, through the same pipeline as the well
    * page: compilation adapter (fetchBundle → fetchWellCompilationData) →
-   * FieldCompilationNotesPdf → blob, named like the well page's download.
+   * FieldSheetDocument → blob, named like the well page's download.
    * Page 2 follows this page's owner-sheet toggle.
    */
   const downloadWellSheet = async (wellId: number) => {
@@ -565,7 +565,7 @@ export const WellBatchExport = () => {
         hydrograph.build(bundle.chartSeries),
       ])
       const blob = await pdf(
-        <FieldCompilationNotesPdf
+        <FieldSheetDocument
           well={bundle.well}
           contacts={bundle.contacts}
           assets={bundle.assets}

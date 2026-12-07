@@ -5,7 +5,7 @@ import { Show } from '@refinedev/mui'
 import { useEffect, useState } from 'react'
 import { useParams } from 'react-router'
 import {
-  FieldCompilationNotesPdf,
+  FieldSheetDocument,
   WellPDFDownloadButton,
   WellShowTitle,
 } from '@/components'
@@ -213,7 +213,7 @@ export const WellShowPdfPreview = () => {
               }}
             >
               <PDFViewer width="100%" height="100%">
-                <FieldCompilationNotesPdf
+                <FieldSheetDocument
                   well={viewWell}
                   assets={assets}
                   contacts={contacts}

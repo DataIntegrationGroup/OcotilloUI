@@ -150,7 +150,7 @@ vi.mock('@react-pdf/renderer', async () => ({
     return { toBlob: async () => new Blob() }
   },
 }))
-vi.mock('@/components', () => ({ FieldCompilationNotesPdf: () => null }))
+vi.mock('@/components', () => ({ FieldSheetDocument: () => null }))
 vi.mock('@/components/pdf/chemistry', () => ({
   downloadChemistryReport: vi.fn(),
   CHEMISTRY_REPORT_DEFAULT_SECTIONS: {
@@ -191,7 +191,7 @@ vi.mock('@/hooks', () => ({
 }))
 
 import { WellPDFActionsButton } from '@/components/Button/WellPDFActions'
-import { buildFieldSheetModel } from '@/components/pdf/fieldCompilation/FieldCompilationNotesPage'
+import { buildFieldSheetModel } from '@/components/pdf/fieldCompilation/model/buildFieldSheetModel'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import {
   fetchWellCompilationData,
