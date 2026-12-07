@@ -16,6 +16,15 @@
  *   FCN_OWNER_PAGE=0 …        single fixture without the owner page (default: on)
  *   FCN_ASSETS=0 …            full fixture with nothing in the photo rail
  *
+ * Fixture mode (BDMS-1633 proof harness, see src/test/fcn/README.md):
+ *
+ *   node_modules/.bin/vite-node scripts/render-fcn.ts --fixtures src/test/fcn/fixtures --out <dir>
+ *
+ * renders every frozen fixture through the public document component, twice
+ * (<name>-72.pdf, <name>-150.pdf: the raster resolution each is compared at),
+ * with the fixture's fixed `printedAt`, and writes <dir>/manifest.json.
+ * `node scripts/fcn-diff.mjs <before> <after>` compares two such directories.
+ *
  * Also runs under tsx (`npx tsx scripts/render-fcn.ts`). With no <out.pdf> the
  * PDF goes to /tmp/fcn-rulings/fcn-<photos|nophoto>-<stamp>.pdf — never into
  * the repo.
@@ -43,7 +52,6 @@ const loadApp = async () => ({
   ...(await import('../src/components/pdf/FieldCompilationNotesPdf')),
   ...(await import('../src/components/pdf/OcotilloDocument')),
   ...(await import('../src/hooks/useWellCompilationData')),
-  ...(await import('../src/pages/ocotillo/thing/BatchWellSheet')),
 })
 type App = Awaited<ReturnType<typeof loadApp>>
 let buildWeaverQrDataUrl: App['buildWeaverQrDataUrl']
@@ -51,7 +59,6 @@ let buildWellMapsQrDataUrl: App['buildWellMapsQrDataUrl']
 let FieldCompilationNotesPdf: App['FieldCompilationNotesPdf']
 let OcotilloDocument: App['OcotilloDocument']
 let buildWellCompilationModel: App['buildWellCompilationModel']
-let BatchWellSheet: App['BatchWellSheet']
 
 const execAsync = promisify(exec)
 
@@ -390,6 +397,111 @@ const makeSensorDeployments = () => [
   },
 ]
 
+// ─── Fixture mode ───────────────────────────────────────────────────────────
+
+const argValue = (flag: string): string | undefined => {
+  const i = process.argv.indexOf(flag)
+  return i >= 0 ? process.argv[i + 1] : undefined
+}
+
+/** One well's frozen sheet data (src/test/fcn/fixtures/*.json). */
+type FixtureSheet = {
+  well: IWell
+  contacts: IContact[]
+  assets: unknown[]
+  observations: unknown[]
+  sensorDeployments: unknown[]
+  yearSpan?: string
+  sampleMethodsBySampleId?: Record<number, string>
+  staffBySampleId?: Record<number, string>
+  fieldStaffContact?: IContact | null
+  /** Repo-relative PNG path, or null for "Hydrograph unavailable". */
+  hydrograph?: string | null
+}
+type FixtureOptions = {
+  standalone: boolean
+  includeOwnerPage: boolean
+  includeConfidentialContacts?: boolean
+}
+type Fixture = FixtureSheet & {
+  name: string
+  description: string
+  printedAt: string
+  options: FixtureOptions
+  /** Batch fixture: several wells in one parent document. */
+  batch?: FixtureSheet[]
+}
+
+const REPO_ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
+
+/** The props the app passes for one well, from frozen data. */
+const fixtureSheet = async (
+  sheet: FixtureSheet,
+  options: FixtureOptions,
+  printedAt: Date,
+  key?: number
+) =>
+  createElement(FieldCompilationNotesPdf, {
+    key,
+    well: sheet.well,
+    contacts: sheet.contacts,
+    assets: sheet.assets,
+    observations: sheet.observations,
+    sensorDeployments: sheet.sensorDeployments,
+    yearSpan: sheet.yearSpan,
+    sampleMethodsBySampleId: sheet.sampleMethodsBySampleId ?? {},
+    staffBySampleId: sheet.staffBySampleId ?? {},
+    fieldStaffContact: sheet.fieldStaffContact ?? undefined,
+    hydrographImage: sheet.hydrograph
+      ? `data:image/png;base64,${(await readFile(path.join(REPO_ROOT, sheet.hydrograph))).toString('base64')}`
+      : null,
+    qrDataUrl: (await buildWeaverQrDataUrl(sheet.well.name)) ?? undefined,
+    mapsQrDataUrl: (await buildWellMapsQrDataUrl(sheet.well)) ?? null,
+    standalone: options.standalone,
+    includeOwnerPage: options.includeOwnerPage,
+    includeConfidentialContacts: options.includeConfidentialContacts ?? true,
+    printedAt,
+  } as any)
+
+const fixtureDocument = async (fixture: Fixture) => {
+  const printedAt = new Date(fixture.printedAt)
+  const sheets = fixture.batch ?? [fixture]
+  const elements = await Promise.all(
+    sheets.map((sheet, i) => fixtureSheet(sheet, fixture.options, printedAt, i))
+  )
+  // Standalone: the component is the document. Embedded: bare pages inside a
+  // parent document, as the batch export renders them.
+  return fixture.options.standalone && sheets.length === 1
+    ? elements[0]
+    : createElement(
+        OcotilloDocument,
+        { title: fixture.name, subject: 'Batch Well Field Data Report' },
+        ...elements
+      )
+}
+
+async function renderFixtures(dir: string, out: string): Promise<void> {
+  await fs.mkdir(out, { recursive: true })
+  const names = (await fs.readdir(dir)).filter((f) => f.endsWith('.json')).sort()
+  const manifest: Array<Record<string, unknown>> = []
+  for (const file of names) {
+    const fixture = JSON.parse(await readFile(path.join(dir, file), 'utf8')) as Fixture
+    const files: Record<string, number> = {}
+    // Two independent renders: each is rasterised at its own resolution, and
+    // the pair doubles as a determinism check.
+    for (const dpi of [72, 150]) {
+      const buffer = await renderToBuffer((await fixtureDocument(fixture)) as any)
+      const name = `${fixture.name}-${dpi}.pdf`
+      await writeFile(path.join(out, name), buffer)
+      files[name] = buffer.length
+    }
+    manifest.push({ name: fixture.name, description: fixture.description, printedAt: fixture.printedAt, options: fixture.options, files })
+    console.log(`fixture ${fixture.name}: ${Object.entries(files).map(([f, b]) => `${f} ${b} B`).join(', ')}`)
+  }
+  await writeFile(path.join(out, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`)
+  console.log(`Rendered ${manifest.length} fixtures -> ${out}`)
+}
+
 async function main(): Promise<void> {
   if (!(import.meta as { env?: unknown }).env && !process.env.FCN_VITE_NODE) {
     const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -410,8 +522,13 @@ async function main(): Promise<void> {
     FieldCompilationNotesPdf,
     OcotilloDocument,
     buildWellCompilationModel,
-    BatchWellSheet,
   } = await loadApp())
+
+  const fixturesArg = argValue('--fixtures')
+  if (fixturesArg) {
+    await renderFixtures(fixturesArg, argValue('--out') ?? '/tmp/fcn-fixtures')
+    return
+  }
 
   const outArg = process.argv.slice(2).find((a) => !a.startsWith('--'))
   const outPath =
@@ -491,23 +608,22 @@ async function main(): Promise<void> {
     OcotilloDocument,
     { title: 'batch', subject: 'Batch Well Field Data Report' },
     ...batchWells.map((well) =>
-      createElement(BatchWellSheet, {
+      // The props well-batch-export.tsx passes for one well's bundle
+      // (standalone={false} inside the parent document).
+      createElement(FieldCompilationNotesPdf, {
         key: well.id,
-        // Same surface well-batch-export.tsx renders: the sheet's own adapter,
-        // not the shared component, so this render proves the adapter path.
-        bundle: {
-          well,
-          contacts: makeContacts(),
-          assets: makeAssets(),
-          observations: makeModel(well).rows,
-          yearSpan: makeModel(well).yearSpan,
-          sensorDeployments: makeSensorDeployments(),
-          sampleMethodsBySampleId: { 101: 'Steel tape', 102: 'Electric tape' },
-          staffBySampleId: { 101: 'JT', 102: 'MA' },
-          chartSeries: [],
-        },
+        well,
+        contacts: makeContacts(),
+        assets: makeAssets(),
+        observations: makeModel(well).rows,
+        yearSpan: makeModel(well).yearSpan,
+        sensorDeployments: makeSensorDeployments(),
+        sampleMethodsBySampleId: { 101: 'Steel tape', 102: 'Electric tape' },
+        staffBySampleId: { 101: 'JT', 102: 'MA' },
         hydrographImage: hydrograph,
+        mapsQrDataUrl: null,
         qrDataUrl: weaverQr[well.name],
+        standalone: false,
         // Batch: owner page off by default, switchable per the mockup.
         includeOwnerPage: process.env.FCN_OWNER_PAGE === '1',
         includeConfidentialContacts: true,

@@ -483,6 +483,8 @@ export interface FieldCompilationNotesPageProps {
   fieldStaffContact?: IContact
   /** Full-history year span from the compilation adapter (chart title). */
   yearSpan?: string
+  /** Page-1 "Printed" date; omitted -> now. Fixed by the render harness. */
+  printedAt?: Date
 }
 
 const FieldCompilationNotesPage = ({
@@ -501,6 +503,7 @@ const FieldCompilationNotesPage = ({
   hotlinePhone,
   fieldStaffContact,
   yearSpan,
+  printedAt,
 }: FieldCompilationNotesPageProps) => {
   const m = buildFieldSheetModel({
     well,
@@ -512,6 +515,7 @@ const FieldCompilationNotesPage = ({
     staffBySampleId,
     includeConfidentialContacts,
     yearSpan,
+    printedAt,
   })
 
   // Page-1 top row is a two-column split only when there is something to show

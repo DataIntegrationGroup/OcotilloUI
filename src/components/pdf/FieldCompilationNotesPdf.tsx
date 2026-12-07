@@ -22,6 +22,7 @@ export const FieldCompilationNotesPdf = ({
   fieldStaffContact,
   yearSpan,
   hotlinePhone,
+  printedAt,
 }: {
   well: IWell
   contacts: IContact[]
@@ -60,6 +61,11 @@ export const FieldCompilationNotesPdf = ({
   /** Chart-title year span from the full history (useWellCompilationData). */
   yearSpan?: string
   /**
+   * Page-1 "Printed" date. Application callers omit it (the model uses now);
+   * the render harness passes the fixture's fixed value so renders repeat.
+   */
+  printedAt?: Date
+  /**
    * 24-hour line on page 2. Falls back to the well's NM OSE contact phone;
    * with neither, the line is omitted (never a placeholder).
    */
@@ -80,6 +86,7 @@ export const FieldCompilationNotesPdf = ({
       mapsQrDataUrl={mapsQrDataUrl}
       fieldStaffContact={fieldStaffContact}
       yearSpan={yearSpan}
+      printedAt={printedAt}
       includeOwnerPage={includeOwnerPage}
       hotlinePhone={hotlinePhone}
     />

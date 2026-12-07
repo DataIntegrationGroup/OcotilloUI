@@ -1,0 +1,394 @@
+{
+  "name": "04-no-coordinates",
+  "description": "Location without geometry, UTM or elevation: no Google Maps QR.",
+  "printedAt": "2026-12-01T12:00:00.000Z",
+  "well": {
+    "id": 217,
+    "name": "WL-0217",
+    "thing_type": "water-well",
+    "location_id": 217,
+    "created_at": "2018-04-17T00:00:00Z",
+    "release_status": "public",
+    "alternate_ids": [
+      {
+        "id": 10,
+        "created_at": "2026-01-01T00:00:00Z",
+        "release_status": "public",
+        "alternate_id": "Mesa Redonda Ranch Well 2",
+        "alternate_organization": "NMBGMR",
+        "relation": "same_as"
+      },
+      {
+        "id": 11,
+        "created_at": "2026-01-01T00:00:00Z",
+        "release_status": "public",
+        "alternate_id": "G-04218-POD1",
+        "alternate_organization": "NMOSE",
+        "relation": "OSEPOD"
+      }
+    ],
+    "current_location": {
+      "properties": {
+        "utm_coordinates": null,
+        "elevation": null,
+        "notes": [
+          {
+            "id": 1,
+            "note_type": "General",
+            "content": "Well is inside a fenced enclosure 40 ft west of the stock tank: 6-in steel casing with locking cap, solar panel on the north side. Ranch dogs loose near the house; stay in the truck until someone comes out.",
+            "created_at": "2026-01-01T00:00:00Z"
+          },
+          {
+            "id": 2,
+            "note_type": "Directions",
+            "content": "From Quemado, west on US-60 for 6.2 mi, left (south) on CR B-021. Continue 3.8 mi on graded dirt to the cattle guard, then right at the green ranch gate (chained, not locked). Two-track 0.6 mi to the windmill; high clearance after rain.",
+            "created_at": "2026-01-01T00:00:00Z"
+          }
+        ]
+      }
+    },
+    "site_notes": [
+      {
+        "id": 3,
+        "note_type": "Site",
+        "content": "Casing cap replaced 10/21; gate chain repaired.",
+        "created_at": "2026-01-01T00:00:00Z"
+      }
+    ],
+    "notes": [],
+    "measuring_notes": [],
+    "measuring_point_description": "Top of PVC sounding tube, north side of 6-in steel casing, notched. Previous MP was top of casing (2.45 ft) before the tube was installed 06/09/2022.",
+    "measuring_point_height": 2.1,
+    "measuring_point_height_unit": "ft",
+    "well_depth": 312,
+    "well_depth_unit": "ft"
+  },
+  "contacts": [
+    {
+      "id": 1,
+      "name": "Dolores Baca",
+      "contact_type": "Primary",
+      "created_at": "2026-01-01T00:00:00.000Z",
+      "release_status": "public",
+      "role": "Owner",
+      "phones": [
+        {
+          "id": 1,
+          "created_at": "2026-01-01T00:00:00.000Z",
+          "release_status": "public",
+          "contact_id": 1,
+          "phone_type": "Primary",
+          "phone_number": "5755550123"
+        },
+        {
+          "id": 2,
+          "created_at": "2026-01-01T00:00:00.000Z",
+          "release_status": "public",
+          "contact_id": 1,
+          "phone_type": "Mobile",
+          "phone_number": "5755550187"
+        }
+      ],
+      "emails": []
+    }
+  ],
+  "fieldStaffContact": {
+    "id": 2,
+    "name": "Ethan Mamer",
+    "contact_type": "Staff",
+    "created_at": "2026-01-01T00:00:00.000Z",
+    "release_status": "public",
+    "role": "Field Technician",
+    "phones": [
+      {
+        "id": 3,
+        "created_at": "2026-01-01T00:00:00.000Z",
+        "release_status": "public",
+        "contact_id": 1,
+        "phone_type": "Mobile",
+        "phone_number": "5755550148"
+      }
+    ],
+    "emails": [
+      {
+        "id": 1,
+        "email": "ethan.mamer@nmt.edu"
+      }
+    ]
+  },
+  "assets": [
+    {
+      "id": 900,
+      "name": "WL0217_1.jpg",
+      "label": "well casing, MP notch",
+      "mime_type": "image/png",
+      "signed_url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAEUlEQVR4nGO4dvMeHDHg5AAAVMcenYlCb5IAAAAASUVORK5CYII="
+    },
+    {
+      "id": 901,
+      "name": "WL0217_2.jpg",
+      "label": "enclosure from gate",
+      "mime_type": "image/png",
+      "signed_url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAEUlEQVR4nGO4dvMeHDHg5AAAVMcenYlCb5IAAAAASUVORK5CYII="
+    },
+    {
+      "id": 902,
+      "name": "WL0217_3.jpg",
+      "label": "ranch gate on CR B-021",
+      "mime_type": "image/png",
+      "signed_url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAEUlEQVR4nGO4dvMeHDHg5AAAVMcenYlCb5IAAAAASUVORK5CYII="
+    }
+  ],
+  "observations": [
+    {
+      "id": 5017,
+      "observation_datetime": "2026-10-21T17:00:00Z",
+      "value": 41.620000000000005,
+      "depth_to_water_bgs": 39.52,
+      "measuring_point_height": 2.1,
+      "groundwater_level_reason": "Water level not affected",
+      "level_status": "Water level not affected",
+      "sample_id": 102,
+      "water_level_method": "Electric tape",
+      "water_level_status": "Water level not affected",
+      "water_level_measuring_staff": "Ethan Mamer",
+      "water_level_staff_contact": {
+        "name": "Ethan Mamer"
+      }
+    },
+    {
+      "id": 5016,
+      "observation_datetime": "2026-04-14T17:00:00Z",
+      "value": 41.28,
+      "depth_to_water_bgs": 39.18,
+      "measuring_point_height": 2.1,
+      "groundwater_level_reason": "Water level not affected",
+      "level_status": "Water level not affected",
+      "sample_id": 101,
+      "water_level_method": "Steel tape",
+      "water_level_status": "Water level not affected",
+      "water_level_measuring_staff": "Jordan Tate",
+      "water_level_staff_contact": {
+        "name": "Jordan Tate"
+      }
+    },
+    {
+      "id": 5015,
+      "observation_datetime": "2025-10-28T17:00:00Z",
+      "value": 41.81,
+      "depth_to_water_bgs": 39.71,
+      "measuring_point_height": 2.1,
+      "groundwater_level_reason": "Site was pumped recently",
+      "level_status": "Site was pumped recently",
+      "sample_id": 1015,
+      "water_level_status": "Site was pumped recently"
+    },
+    {
+      "id": 5014,
+      "observation_datetime": "2025-04-22T17:00:00Z",
+      "value": 41.04,
+      "depth_to_water_bgs": 38.94,
+      "measuring_point_height": 2.1,
+      "groundwater_level_reason": "Water level not affected",
+      "level_status": "Water level not affected",
+      "sample_id": 1014,
+      "water_level_status": "Water level not affected"
+    },
+    {
+      "id": 5013,
+      "observation_datetime": "2024-10-15T17:00:00Z",
+      "value": 41.7,
+      "depth_to_water_bgs": 39.6,
+      "measuring_point_height": 2.1,
+      "groundwater_level_reason": "Water level not affected",
+      "level_status": "Water level not affected",
+      "sample_id": 1013,
+      "water_level_status": "Water level not affected"
+    },
+    {
+      "id": 5012,
+      "observation_datetime": "2024-04-16T17:00:00Z",
+      "value": 41,
+      "depth_to_water_bgs": 38.9,
+      "measuring_point_height": 2.1,
+      "groundwater_level_reason": "Water level not affected",
+      "level_status": "Water level not affected",
+      "sample_id": 1012,
+      "water_level_status": "Water level not affected"
+    },
+    {
+      "id": 5011,
+      "observation_datetime": "2023-10-24T17:00:00Z",
+      "value": 41.4,
+      "depth_to_water_bgs": 39.3,
+      "measuring_point_height": 2.1,
+      "groundwater_level_reason": "Water level not affected",
+      "level_status": "Water level not affected",
+      "sample_id": 1011,
+      "water_level_status": "Water level not affected"
+    },
+    {
+      "id": 5010,
+      "observation_datetime": "2023-04-18T17:00:00Z",
+      "value": 40.9,
+      "depth_to_water_bgs": 38.8,
+      "measuring_point_height": 2.1,
+      "groundwater_level_reason": "Water level not affected",
+      "level_status": "Water level not affected",
+      "sample_id": 1010,
+      "water_level_status": "Water level not affected"
+    },
+    {
+      "id": 5009,
+      "observation_datetime": "2022-10-19T17:00:00Z",
+      "value": 41.5,
+      "depth_to_water_bgs": 39.4,
+      "measuring_point_height": 2.1,
+      "groundwater_level_reason": "Site was pumped recently",
+      "level_status": "Site was pumped recently",
+      "sample_id": 1009,
+      "water_level_status": "Site was pumped recently"
+    },
+    {
+      "id": 5008,
+      "observation_datetime": "2022-04-20T17:00:00Z",
+      "value": 40.7,
+      "depth_to_water_bgs": 38.6,
+      "measuring_point_height": 2.1,
+      "groundwater_level_reason": "Water level not affected",
+      "level_status": "Water level not affected",
+      "sample_id": 1008,
+      "water_level_status": "Water level not affected"
+    },
+    {
+      "id": 5007,
+      "observation_datetime": "2021-10-19T17:00:00Z",
+      "value": 41.1,
+      "depth_to_water_bgs": 39,
+      "measuring_point_height": 2.1,
+      "groundwater_level_reason": "Water level not affected",
+      "level_status": "Water level not affected",
+      "sample_id": 1007,
+      "water_level_status": "Water level not affected"
+    },
+    {
+      "id": 5006,
+      "observation_datetime": "2021-04-20T17:00:00Z",
+      "value": 40.6,
+      "depth_to_water_bgs": 38.5,
+      "measuring_point_height": 2.1,
+      "groundwater_level_reason": "Water level not affected",
+      "level_status": "Water level not affected",
+      "sample_id": 1006,
+      "water_level_status": "Water level not affected"
+    },
+    {
+      "id": 5005,
+      "observation_datetime": "2020-10-20T17:00:00Z",
+      "value": 41,
+      "depth_to_water_bgs": 38.9,
+      "measuring_point_height": 2.1,
+      "groundwater_level_reason": "Water level not affected",
+      "level_status": "Water level not affected",
+      "sample_id": 1005,
+      "water_level_status": "Water level not affected"
+    },
+    {
+      "id": 5004,
+      "observation_datetime": "2020-04-21T17:00:00Z",
+      "value": 40.2,
+      "depth_to_water_bgs": 38.1,
+      "measuring_point_height": 2.1,
+      "groundwater_level_reason": "Water level not affected",
+      "level_status": "Water level not affected",
+      "sample_id": 1004,
+      "water_level_status": "Water level not affected"
+    },
+    {
+      "id": 5003,
+      "observation_datetime": "2019-10-22T17:00:00Z",
+      "value": 40.5,
+      "depth_to_water_bgs": 38.4,
+      "measuring_point_height": 2.1,
+      "groundwater_level_reason": "Water level not affected",
+      "level_status": "Water level not affected",
+      "sample_id": 1003,
+      "water_level_status": "Water level not affected"
+    },
+    {
+      "id": 5002,
+      "observation_datetime": "2019-04-16T17:00:00Z",
+      "value": 39.7,
+      "depth_to_water_bgs": 37.6,
+      "measuring_point_height": 2.1,
+      "groundwater_level_reason": "Water level not affected",
+      "level_status": "Water level not affected",
+      "sample_id": 1002,
+      "water_level_status": "Water level not affected"
+    },
+    {
+      "id": 5001,
+      "observation_datetime": "2018-10-23T17:00:00Z",
+      "value": 40.4,
+      "depth_to_water_bgs": 38.3,
+      "measuring_point_height": 2.1,
+      "groundwater_level_reason": "Water level not affected",
+      "level_status": "Water level not affected",
+      "sample_id": 1001,
+      "water_level_status": "Water level not affected"
+    },
+    {
+      "id": 5000,
+      "observation_datetime": "2018-04-17T17:00:00Z",
+      "value": 40,
+      "depth_to_water_bgs": 37.9,
+      "measuring_point_height": 2.1,
+      "groundwater_level_reason": "Water level not affected",
+      "level_status": "Water level not affected",
+      "sample_id": 1000,
+      "water_level_status": "Water level not affected"
+    }
+  ],
+  "yearSpan": "2018–2026",
+  "sensorDeployments": [
+    {
+      "id": 1,
+      "sensor_id": 31,
+      "sensor_name": "Level TROLL 400",
+      "sensor_type": "Pressure Transducer",
+      "sensor_model": "Level TROLL 400",
+      "serial_no": "812447",
+      "hanging_cable_length": 60,
+      "recording_interval": 12,
+      "recording_interval_units": "hour",
+      "recording_interval_display": "12 hour",
+      "datetime_installed": "2022-06-09",
+      "datetime_removed": null,
+      "notes": "Downloaded 10/21/2026; battery 88%"
+    },
+    {
+      "id": 2,
+      "sensor_id": 32,
+      "sensor_name": "Barologger 5",
+      "sensor_type": "Barometric Logger",
+      "sensor_model": "Barologger 5",
+      "serial_no": "2094117",
+      "hanging_cable_length": 3,
+      "recording_interval": 12,
+      "recording_interval_units": "hour",
+      "recording_interval_display": "12 hour",
+      "datetime_installed": "2022-06-09",
+      "datetime_removed": null,
+      "notes": ""
+    }
+  ],
+  "sampleMethodsBySampleId": {
+    "101": "Steel tape",
+    "102": "Electric tape"
+  },
+  "hydrograph": "scripts/fcn-fixtures/hydrograph.png",
+  "options": {
+    "standalone": true,
+    "includeOwnerPage": true
+  }
+}
