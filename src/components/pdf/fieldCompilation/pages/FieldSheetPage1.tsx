@@ -3,11 +3,11 @@
  */
 import { Page, View } from '@react-pdf/renderer'
 import type { IWell } from '@/interfaces/ocotillo'
-import { fixed, locationNotesOfType, text } from '../model/format'
+import { locationNotesOfType, text } from '../model/format'
 import type { FieldSheetModel } from '../model/types'
 import { Contacts } from '../primitives/ContactBlock'
 import { Hdr1, Ident } from '../primitives/IdentGrid'
-import { InstalledEquipment } from '../primitives/InstalledEquipmentTable'
+import { EquipmentBlock } from '../primitives/EquipmentBlock'
 import { LastMeasurements } from '../primitives/LastMeasurementsTable'
 import { NewMeasurement } from '../primitives/NewMeasurementBlock'
 import { Photos } from '../primitives/PhotoRail'
@@ -42,14 +42,12 @@ export const FieldSheetPage1 = ({ well, model: m, mapsQrDataUrl }: FieldSheetPag
             locationNotes={locationNotesOfType(well, 'General')}
             directions={locationNotesOfType(well, 'Directions')}
             mpDescription={text(well.measuring_point_description)}
-            wellDepth={fixed(well.well_depth)}
-            mpHeight={fixed(well.measuring_point_height)}
           />
         </View>
         {hasPhotos ? <Photos images={m.images} /> : null}
       </View>
       <LastMeasurements rows={m.lastRows} unit={m.depthUnit} />
-      <InstalledEquipment rows={m.equipmentRows} />
+      <EquipmentBlock items={m.equipment} />
       <NewMeasurement previous={m.previous} />
     </Page>
   )

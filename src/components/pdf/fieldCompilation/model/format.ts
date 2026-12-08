@@ -23,9 +23,6 @@ export const unitOf = (unit: string | null | undefined): string => {
   return u
 }
 
-/** Team / data-research address on page 2 — a fixed literal, never looked up. */
-export const FCN_TEAM_EMAIL = 'ocotillo-nmbg@nmt.edu'
-
 export const text = (v: unknown): string => {
   if (v == null) return ''
   const str = String(v).trim()
@@ -84,6 +81,27 @@ export const formatSheetDate = (value: string | Date | null | undefined): string
 }
 
 
+
+/**
+ * Water-level setting as printed (BDMS-1583 contract): integers only — no
+ * decimals, no separators, no units. '' when the value is absent or not a
+ * finite number, so the pair simply does not print.
+ */
+export const wiInt = (v: unknown): string => {
+  if (v == null) return ''
+  const str = String(v).trim()
+  if (!str) return ''
+  const n = Number(str)
+  return Number.isFinite(n) ? String(Math.trunc(n)) : ''
+}
+
+/** Mic Gain prints On / Off, never the raw bit (1 / '1' also count as on). */
+export const wiMicGain = (v: unknown): string => {
+  if (v == null) return ''
+  if (v === true || v === 1 || v === '1') return 'On'
+  if (v === false || v === 0 || v === '0') return 'Off'
+  return ''
+}
 
 export const grouped = (v: unknown): string => {
   if (!isNum(v)) return ''

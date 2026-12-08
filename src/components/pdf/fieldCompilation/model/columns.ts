@@ -16,24 +16,12 @@ export const LAST_COLS: Col[] = [
   { key: 'siteNotes', label: 'Site Notes', flex: 2.4 },
 ]
 
-// Mockup pass 7 `.tbl` grid for installed equipment: 1.08 1.02 1.02 1.21 1.18
-// 1.02 .87 fr. The proportions are what keep "Cable Length (ft)" and
-// "Rec Interval (hr)" on one header line while the notes column still wraps.
-export const EQUIP_COLS: Col[] = [
-  { key: 'type', label: 'Equipment Type', flex: 1.08 },
-  { key: 'model', label: 'Model', flex: 1.02 },
-  { key: 'serial', label: 'Serial No', flex: 1.02 },
-  { key: 'cable', label: 'Cable Length (ft)', num: true, flex: 1.21 },
-  { key: 'interval', label: 'Rec Interval (hr)', num: true, flex: 1.18 },
-  { key: 'installed', label: 'Installed', flex: 1.02 },
-  { key: 'notes', label: 'Notes', flex: 0.87 },
-]
-
 // Mockup `.tbl` grid is `1.1fr 1.4fr 1fr`; MP Height is a well attribute (header
 // + page-2 info block), not a per-reading column, so the table stays 3 columns.
 export const READING_COLS: Col[] = [
-  // Mockup pass 5 `.tbl` grid: 0.6fr 0.95fr 1.85fr.
-  { key: 'date', label: 'Date', flex: 0.6 },
-  { key: 'bgs', label: 'Depth to water below ground surface (ft)', num: true, flex: 0.95 },
-  { key: 'status', label: 'Level Status', flex: 1.85 },
+  // Mockup pass 12 `.tbl` grid: 0.55fr 1.5fr 1.8fr — the header row no longer
+  // wraps (PdfTable sets nowrap), so the tracks can narrow.
+  { key: 'date', label: 'Date', flex: 0.55 },
+  { key: 'bgs', label: 'Depth to water below ground surface (ft)', num: true, flex: 1.5 },
+  { key: 'status', label: 'Level Status', flex: 1.8 },
 ]

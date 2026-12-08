@@ -128,6 +128,7 @@ export const ownerStyles = StyleSheet.create({
   askQ: { ...FONT_BOLD, fontSize: CELL, marginBottom: 2 },
   // Mockup `.ask{gap:1.5pt}`: 7 pt lines set 12.2 pt apart.
   askLine: { fontSize: 7, color: FCN_TOKENS.muted, lineHeight: 1.5, marginTop: 1.5 },
-  emails: { flexDirection: 'row', justifyContent: 'space-between' },
+  // Mockup `.tblnote` (G4): muted note under the readings table.
+  tblNote: { fontSize: 7.6, lineHeight: 1.35, color: FCN_TOKENS.muted },
   emailText: { fontSize: 7, color: FCN_TOKENS.muted },
 })

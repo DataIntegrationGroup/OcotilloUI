@@ -84,19 +84,6 @@ describe('G · data semantics', () => {
       mobile: '(575) 555-0148',
     })
   })
-
-  it('24-hour line comes from an NM OSE contact when one has a phone', () => {
-    const ose = {
-      id: 3,
-      name: 'District 1',
-      organization: 'NMOSE',
-      role: 'Agency',
-      contact_type: 'Agency',
-      phones: [{ phone_number: '5055550100', phone_type: 'Office' }],
-    }
-    expect(model([wet], [ose]).agencyPhone).toBe('(505) 555-0100')
-    expect(model([wet]).agencyPhone).toBe('')
-  })
 })
 
 describe('E · batch filename uses the local date', () => {

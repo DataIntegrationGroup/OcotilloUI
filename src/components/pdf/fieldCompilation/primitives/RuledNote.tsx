@@ -28,21 +28,18 @@ export const RuledField = ({
 
 /**
  * Page-1 note blocks under the contacts: Pre-Visit / Location / Directions /
- * MP Description, then the Well Depth / MP Height pair. Values arrive as
- * printed strings (the page owns data shaping).
+ * MP Description, which ends the notes. Well Depth / MP Height live in the
+ * identity grid now (mockup pass 10). Values arrive as printed strings (the
+ * page owns data shaping).
  */
 export const NoteSection = ({
   locationNotes,
   directions,
   mpDescription,
-  wellDepth,
-  mpHeight,
 }: {
   locationNotes: string
   directions: string
   mpDescription: string
-  wellDepth: string
-  mpHeight: string
 }) => (
   <>
     {/* No Pre-Visit note type exists in the backend yet, so this field prints
@@ -52,23 +49,6 @@ export const NoteSection = ({
     <RuledField label="Location Notes" value={locationNotes} lines={3} />
     <RuledField label="Directions" value={directions} lines={3} />
     <RuledField label="MP Description" value={mpDescription} lines={2} />
-    {/* Mockup pass 7 `.rf-pair`: the pair returns under MP Description as label
-        + value with no writing rule (pass 5 read Liz's note as "drop the
-        fields"; she meant the rules). Page 2's info band keeps its own copy. */}
-    <View style={s.rfPair}>
-      <View style={[s.ruledField, s.rfPairCellLeft]}>
-        <Text style={s.ruledLabel}>Well Depth (ft)</Text>
-        <View style={[s.ruledArea, { minHeight: RULE_PITCH }]}>
-          <Text style={s.ruledText}>{wellDepth}</Text>
-        </View>
-      </View>
-      <View style={[s.ruledField, s.rfPairCellRight]}>
-        <Text style={s.ruledLabel}>MP Height (ft)</Text>
-        <View style={[s.ruledArea, { minHeight: RULE_PITCH }]}>
-          <Text style={s.ruledText}>{mpHeight}</Text>
-        </View>
-      </View>
-    </View>
   </>
 )
 

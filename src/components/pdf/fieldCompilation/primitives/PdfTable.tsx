@@ -1,10 +1,14 @@
-import { Text, View } from '@react-pdf/renderer'
+import { StyleSheet, Text, View } from '@react-pdf/renderer'
 import type { ComponentProps } from 'react'
 import type { Col } from '../model/columns'
 import { fcnStyles as s } from '../styles/sheet'
 
 type PdfStyle = NonNullable<ComponentProps<typeof View>['style']>
 type Row = Record<string, string>
+
+// Mockup: every table header is `white-space: nowrap`. Through StyleSheet so
+// the registered style type carries it (the inline Text prop union does not).
+const thNowrap = StyleSheet.create({ thNowrap: { whiteSpace: 'nowrap' } }).thNowrap
 
 /** The sheet's table primitive: navy header row, ruled body, fr-width tracks. */
 export const PdfTable = ({
@@ -45,7 +49,7 @@ export const PdfTable = ({
             track(c),
           ]}
         >
-          <Text style={c.num ? [s.thText, s.thNumText] : s.thText}>{c.label}</Text>
+          <Text style={[...(c.num ? [s.thText, s.thNumText] : [s.thText]), thNowrap]}>{c.label}</Text>
         </View>
       ))}
     </View>

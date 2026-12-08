@@ -1,5 +1,9 @@
 import { createElement } from 'react'
 import { Document, pdf } from '@react-pdf/renderer'
+import fixture11 from '../fcn/fixtures/11-max-sensor-deployments.json'
+import fixture13 from '../fcn/fixtures/13-acoustic-full.json'
+import fixture14 from '../fcn/fixtures/14-acoustic-partial.json'
+import fixture15 from '../fcn/fixtures/15-removed-only.json'
 import { describe, expect, it } from 'vitest'
 import { inflate } from 'pako'
 import { FieldSheetDocument } from '@/components/pdf/fieldCompilation'
@@ -216,9 +220,9 @@ describe('FieldSheetDocument', () => {
     expect(pages[0]).toContain('LEVEL STATUS')
     expect(pages[0]).toContain('STAFF')
     expect(pages[0]).toContain('SITE NOTES')
-    // Installed Equipment (7 columns, Notes is the 7th)
-    expect(pages[0]).toContain('EQUIPMENT TYPE')
-    expect(pages[0]).toContain('NOTES')
+    // No deployments -> no Installed Equipment band at all (mockup pass 12).
+    // The band's letter-spacing extracts spaced out, so compare flattened.
+    expect(pages[0].replace(/\s+/g, '')).not.toContain('INSTALLEDEQUIPMENT')
     // New Measurement write-in grid
     expect(pages[0]).toContain('M5')
     expect(pages[0]).not.toContain('Tape Correction (ft)') // mockup pass 5: correction rows removed
@@ -519,50 +523,6 @@ describe('FieldSheetDocument', () => {
     })
   })
 
-  describe('24-hour line (no placeholder number)', () => {
-    const ose = {
-      id: 3,
-      name: 'District 1',
-      organization: 'NMOSE',
-      role: 'Agency',
-      release_status: 'public',
-      phones: [{ phone_number: '5050000123', phone_type: 'Office' }],
-    } as unknown as IContact
-    const ownerPage = async (props: Record<string, unknown>) => {
-      const { pages } = await extractPdfText(
-        await pdf(
-          singleWell({
-            well: makeWell(),
-            assets: [],
-            observations: [],
-            sensorDeployments: [],
-            hydrographImage: null,
-            ...props,
-          }) as any
-        ).toBlob()
-      )
-      return pages
-    }
-
-    it('prints the NM OSE contact phone when no caller number is given', async () => {
-      const pages = await ownerPage({ contacts: [ose] })
-      expect(pages[1]).toMatch(/24-hour line\s+\(505\) 000-0123/)
-    })
-
-    it('a caller-supplied number wins over the OSE contact', async () => {
-      const pages = await ownerPage({ contacts: [ose], hotlinePhone: '(505) 000-0999' })
-      expect(pages[1]).toMatch(/24-hour line\s+\(505\) 000-0999/)
-      expect(pages[1]).not.toContain('000-0123')
-    })
-
-    it('omits the line with no OSE contact and no caller number; no 555-01xx anywhere', async () => {
-      const pages = await ownerPage({ contacts: [makeContact([])] })
-      expect(pages).toHaveLength(2)
-      expect(pages[1]).not.toContain('24-hour line')
-      for (const page of pages) expect(page).not.toMatch(/555-01\d\d/)
-    })
-  })
-
   describe('real-data wiring (single-well + batch paths)', () => {
     const readings = [
       { observation_datetime: '2026-10-21T17:00:00Z', depth_to_water_bgs: 39.52, measuring_point_height: 2.1, sample_id: 102 },
@@ -648,5 +608,154 @@ describe('FieldSheetDocument', () => {
       expect(pages[1]).toContain('G-04218-POD1')
       expect(pages[1]).not.toContain('RA-00001')
     })
+  })
+})
+
+
+/**
+ * Installed equipment + identity-grid parity with the mockup (passes 10/12),
+ * driven by the frozen fixtures in src/test/fcn/fixtures — same prop shape the
+ * render harness passes. hydrographImage stays null: page 2 is out of scope
+ * here, and the fixture wells print their equipment on page 1 either way.
+ */
+const renderFixture = async (fixture: Record<string, any>) => {
+  const blob = await pdf(
+    createElement(FieldSheetDocument, {
+      well: fixture.well,
+      contacts: fixture.contacts,
+      assets: fixture.assets,
+      observations: fixture.observations,
+      sensorDeployments: fixture.sensorDeployments,
+      yearSpan: fixture.yearSpan,
+      sampleMethodsBySampleId: fixture.sampleMethodsBySampleId ?? {},
+      staffBySampleId: fixture.staffBySampleId ?? {},
+      fieldStaffContact: fixture.fieldStaffContact ?? undefined,
+      hydrographImage: null,
+      standalone: fixture.options.standalone,
+      includeOwnerPage: fixture.options.includeOwnerPage,
+      printedAt: new Date(fixture.printedAt),
+    } as any) as any
+  ).toBlob()
+  return extractPdfText(blob)
+}
+
+/** Every needle must appear, strictly after the previous one. */
+const expectInOrder = (text: string, needles: string[]) => {
+  let from = 0
+  for (const needle of needles) {
+    const at = text.indexOf(needle, from)
+    expect(at, `missing or out of order: ${needle}`).toBeGreaterThanOrEqual(0)
+    from = at + needle.length
+  }
+}
+
+describe('Installed equipment blocks (mockup pass 12)', () => {
+  it('fixture 13: sounder prints facts then the full settings line, note pushed right', async () => {
+    const { pageCount, pages } = await renderFixture(fixture13)
+    expect(pageCount).toBe(2)
+    // The band uppercases itself and letter-spaces (extracts spaced out);
+    // the pair labels uppercase too (mockup `.eq .k{text-transform:uppercase}`).
+    expect(pages[0].replace(/\s+/g, '')).toContain('INSTALLEDEQUIPMENT')
+    expectInOrder(pages[0], [
+      'Acoustic Sounder',
+      'MODEL',
+      'Wellntel Home Static North',
+      'CABLE LENGTH (FT)',
+      '1.67',
+      'REC INTERVAL (HR)',
+      '8',
+      'INSTALLED',
+      '06/10/2020',
+      'MIN SOUND DEPTH',
+      '100',
+      'START FREQUENCY',
+      '220',
+      'END FREQUENCY',
+      '300',
+      'MAGNITUDE',
+      '2',
+      'MIC GAIN',
+      'On',
+      'Downloaded 10/21/2026',
+    ])
+    // No dashes anywhere on the sheet page.
+    expect(pages[0]).not.toMatch(/(^|\s)-(\s|$)/)
+  })
+
+  it('fixture 14: stops after End Frequency; no Magnitude / Mic Gain pairs', async () => {
+    const { pages } = await renderFixture(fixture14)
+    expect(pages[0]).toContain('END FREQUENCY')
+    expect(pages[0]).not.toContain('MAGNITUDE')
+    expect(pages[0]).not.toContain('MIC GAIN')
+    // The null Mic Gain never prints a raw bit either.
+    expect(pages[0]).not.toMatch(/(^|\s)-(\s|$)/)
+  })
+
+  it('fixture 15: removed deployments only -> no Installed Equipment band', async () => {
+    const { pages } = await renderFixture(fixture15)
+    expect(pages[0].replace(/\s+/g, '')).not.toContain('INSTALLEDEQUIPMENT')
+    expect(pages[0]).not.toContain('Pressure Transducer')
+    expect(pages[0]).not.toContain('Barometric Logger')
+  })
+
+  it('fixture 11: the cap stays two devices — Level TROLL prints exactly twice', async () => {
+    const { pages } = await renderFixture(fixture11)
+    // Name slot prints sensor_type ('Pressure Transducer'); the two newest
+    // devices both carry model 'Level TROLL 400' — exactly twice, no third.
+    const occurrences = pages[0].split('Level TROLL').length - 1
+    expect(occurrences).toBe(2)
+  })
+
+  it('a device with missing facts prints only its name; no dash, no (unattached)', async () => {
+    const bare = {
+      id: 'bare-1',
+      isUnattached: false,
+      sensor_name: '-',
+      sensor_type: 'Pressure Transducer',
+      sensor_model: '-',
+      serial_no: '-',
+      hanging_cable_length: null,
+      recording_interval: null,
+      recording_interval_units: null,
+      datetime_installed: null,
+      datetime_removed: null,
+      notes: '-',
+      nma_WI_MinSoundDepth: null,
+      nma_WI_StartFrequency: null,
+      nma_WI_EndFrequency: null,
+      nma_WI_Magnitude: null,
+      nma_WI_MicGain: null,
+      nma_WI_Duration: null,
+    } as any
+    const unattached = { ...bare, id: 'un-1', isUnattached: true, sensor_name: '(unattached)' } as any
+    const blob = await pdf(
+      singleWell({
+        well: makeWell(),
+        contacts: [],
+        assets: [],
+        observations: [],
+        sensorDeployments: [bare, unattached],
+        hydrographImage: null,
+      }) as any
+    ).toBlob()
+    const { pages } = await extractPdfText(blob)
+    expect(pages[0].replace(/\s+/g, '')).toContain('INSTALLEDEQUIPMENT')
+    expect(pages[0]).toContain('Pressure Transducer')
+    expect(pages[0]).not.toContain('(unattached)')
+    expect(pages[0]).not.toMatch(/(^|\s)-(\s|$)/)
+  })
+
+  it('identity grid carries Well Depth / MP Height after Latitude, in order', async () => {
+    const well = makeWell()
+    ;(well as any).current_location.geometry = { coordinates: [-102.59333, 34.30155, 0] }
+    ;(well as any).well_depth = 312
+    ;(well as any).measuring_point_height = 2.1
+    const blob = await pdf(singleWell({ well, contacts: [], assets: [], observations: [], sensorDeployments: [] }) as any).toBlob()
+    const { pages } = await extractPdfText(blob)
+    expectInOrder(pages[0], ['Latitude', '34.30155', 'Well Depth (ft)', '312.00', 'MP Height (ft)', '2.10'])
+    // MP Description ends the notes; no Well Depth after it.
+    const mpAt = pages[0].indexOf('Top of casing')
+    expect(mpAt).toBeGreaterThanOrEqual(0)
+    expect(pages[0].slice(mpAt)).not.toContain('Well Depth')
   })
 })

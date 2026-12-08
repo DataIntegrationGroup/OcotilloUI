@@ -5,7 +5,7 @@
 import { Image, Text, View } from '@react-pdf/renderer'
 import type { ComponentProps, ReactNode } from 'react'
 import type { IWell } from '@/interfaces/ocotillo'
-import { grouped, plainInt, siteNameOf, text } from '../model/format'
+import { fixed, grouped, plainInt, siteNameOf, text } from '../model/format'
 import { fcnStyles as s } from '../styles/sheet'
 
 type PdfStyle = NonNullable<ComponentProps<typeof View>['style']>
@@ -36,9 +36,9 @@ export const Ident = ({ well, mapsQrDataUrl }: { well: IWell; mapsQrDataUrl?: st
     props?.utm_coordinates ?? {}
   const coords = well.current_location?.geometry?.coordinates as [number, number, number] | undefined
 
-  // Mockup pass 5 `.ident-grid` (three equal tracks, row-major): Point ID |
-  // Site Name (span 2); Easting | Northing | Elevation; Longitude | Latitude.
-  // `.idqr` (52 pt Google Maps QR) sits to the right of the grid.
+  // Mockup pass 10 `.ident-grid` (three equal tracks, row-major): Point ID |
+  // Site Name (span 2); Easting | Northing | Elevation; Longitude | Latitude;
+  // Well Depth | MP Height. `.idqr` (52 pt Google Maps QR) sits right of grid.
   return (
     <View style={s.ident}>
       <View style={s.identGrid}>
@@ -51,9 +51,16 @@ export const Ident = ({ well, mapsQrDataUrl }: { well: IWell; mapsQrDataUrl?: st
           <Kv k="Northing" v={plainInt(utm.northing)} style={[s.identCol, s.identColGap]} />
           <Kv k="Elevation (ft)" v={grouped(props?.elevation)} style={s.identCol} />
         </View>
-        <View style={s.identRow}>
+        <View style={[s.identRow, s.identRowGap]}>
           <Kv k="Longitude" v={coords ? coords[0].toFixed(5) : ''} style={[s.identCol, s.identColGap]} />
           <Kv k="Latitude" v={coords ? coords[1].toFixed(5) : ''} style={[s.identCol, s.identColGap]} />
+          <View style={s.identCol} />
+        </View>
+        {/* Mockup pass 10: Well Depth / MP Height moved here from the old
+            `.rf-pair` under MP Description — label + value, no rule, no box. */}
+        <View style={s.identRow}>
+          <Kv k="Well Depth (ft)" v={fixed(well.well_depth)} style={[s.identCol, s.identColGap]} />
+          <Kv k="MP Height (ft)" v={fixed(well.measuring_point_height)} style={[s.identCol, s.identColGap]} />
           <View style={s.identCol} />
         </View>
       </View>

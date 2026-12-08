@@ -40,7 +40,6 @@ export const FieldSheetDocument = ({
   mapsQrDataUrl,
   fieldStaffContact,
   yearSpan,
-  hotlinePhone,
   printedAt,
 }: {
   well: IWell
@@ -84,11 +83,6 @@ export const FieldSheetDocument = ({
    * the render harness passes the fixture's fixed value so renders repeat.
    */
   printedAt?: Date
-  /**
-   * 24-hour line on page 2. Falls back to the well's NM OSE contact phone;
-   * with neither, the line is omitted (never a placeholder).
-   */
-  hotlinePhone?: string
 }) => {
   // One model for every page (page 1, owner page; batch and single alike).
   const model = buildFieldSheetModel({
@@ -116,7 +110,6 @@ export const FieldSheetDocument = ({
             model={model}
             hydrographImage={hydrographImage}
             qrDataUrl={qrDataUrl}
-            hotlinePhone={hotlinePhone}
             fieldStaffContact={fieldStaffContact}
           />
         )

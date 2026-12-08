@@ -1,6 +1,6 @@
 # Field Compilation Notes — render fixtures and PDF diff gate
 
-Twelve frozen wells (`fixtures/*.json`) for the BDMS-1633 "no visual change" proof.
+Fifteen frozen wells (`fixtures/*.json`) for the BDMS-1633 "no visual change" proof.
 Each file is `{ name, description, printedAt, well, contacts, assets, observations,
 sensorDeployments, options: { standalone, includeOwnerPage } }`, plus the optional
 sheet inputs the app also passes (`yearSpan`, `sampleMethodsBySampleId`,

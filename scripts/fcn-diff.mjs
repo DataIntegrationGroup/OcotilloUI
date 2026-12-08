@@ -15,7 +15,8 @@
  * (pdfinfo, pdftoppm, pdftotext); /opt/homebrew/bin is searched after PATH.
  */
 import { execFileSync } from 'node:child_process'
-import { existsSync, readdirSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 
 const TOLERANCE_PT = 0.01
@@ -23,9 +24,12 @@ const env = { ...process.env, PATH: `${process.env.PATH ?? ''}:/opt/homebrew/bin
 const run = (cmd, args, encoding = 'utf8') =>
   execFileSync(cmd, args, { env, encoding, maxBuffer: 256 * 1024 * 1024 })
 
-const [beforeDir, afterDir] = process.argv.slice(2)
+const args = process.argv.slice(2)
+const textMode = args[0] === '--text'
+if (textMode) args.shift()
+const [beforeDir, afterDir] = args
 if (!beforeDir || !afterDir) {
-  console.error('usage: node scripts/fcn-diff.mjs <beforeDir> <afterDir>')
+  console.error('usage: node scripts/fcn-diff.mjs [--text] <beforeDir> <afterDir>')
   process.exit(2)
 }
 
@@ -72,6 +76,68 @@ const pdfs = readdirSync(beforeDir).filter((f) => /-(\d+)\.pdf$/.test(f)).sort()
 if (pdfs.length === 0) {
   console.error(`no <fixture>-<dpi>.pdf files in ${beforeDir}`)
   process.exit(2)
+}
+
+if (textMode) {
+  // --text mode: compare extracted page text instead of pixels. Same file
+  // set and same failure rules; prints only the pages that differ, in a
+  // stable `=== <file> p<page>/<total>` + `diff -U1` shape (file-header pair
+  // dropped, one line of context).
+  const tmp = mkdtempSync(path.join(os.tmpdir(), 'fcn-text-'))
+  let failures = 0
+  try {
+    for (const file of pdfs) {
+      const before = path.join(beforeDir, file)
+      const after = path.join(afterDir, file)
+      if (!existsSync(after)) {
+        console.log(`=== ${file}`)
+        console.log('MISSING in after-dir')
+        failures++
+        continue
+      }
+      const pagesBefore = pageCount(before)
+      const pagesAfter = pageCount(after)
+      if (pagesBefore !== pagesAfter) {
+        console.log(`=== ${file}`)
+        console.log(`PAGE COUNT ${pagesBefore}→${pagesAfter}`)
+        failures++
+        continue
+      }
+      const pageText = (pdf, page) => {
+        const text = run('pdftotext', ['-layout', '-f', String(page), '-l', String(page), pdf, '-'])
+          .split('\n')
+          .map((line) => line.replace(/\s+$/, ''))
+          .join('\n')
+        return text.endsWith('\n') ? text : text + '\n'
+      }
+      for (let page = 1; page <= pagesBefore; page++) {
+        const fa = path.join(tmp, 'a.txt')
+        const fb = path.join(tmp, 'b.txt')
+        writeFileSync(fa, pageText(before, page))
+        writeFileSync(fb, pageText(after, page))
+        let out = ''
+        try {
+          out = run('diff', ['-U1', fa, fb])
+        } catch (err) {
+          if (err.status !== 1) throw err // diff exit 1 = files differ; anything else is an error
+          out = err.stdout ?? ''
+        }
+        const body = out
+          .split('\n')
+          .filter((line) => !line.startsWith('--- ') && !line.startsWith('+++ '))
+          .join('\n')
+          .replace(/\n+$/, '')
+        if (body.trim() !== '') {
+          console.log(`=== ${file} p${page}/${pagesBefore}`)
+          console.log(body)
+          failures++
+        }
+      }
+    }
+  } finally {
+    rmSync(tmp, { recursive: true, force: true })
+  }
+  process.exit(failures ? 1 : 0)
 }
 
 let failures = 0

@@ -61,15 +61,24 @@ const sheetStyles = StyleSheet.create({
 
   // ---- .top / .fn-main / .photos --------------------------------------------
   top: { flexDirection: 'row' },
-  // Mockup `.top .fn-main{gap:4pt}` — the rhythm belongs to the column, not to items.
-  fnMain: { width: TOP_MAIN_WIDTH, marginRight: TOP_COL_GAP, flexDirection: 'column', gap: 4 },
+  // Mockup `.top .fn-main{gap:4pt;justify-content:space-between}` (pass 10) —
+  // the rhythm belongs to the column, and the items spread so the column ends
+  // flush with the photo rail / Last Measurements band.
+  fnMain: {
+    width: TOP_MAIN_WIDTH,
+    marginRight: TOP_COL_GAP,
+    flexDirection: 'column',
+    gap: 4,
+    justifyContent: 'space-between',
+  },
   // No assets on file: no photo rail, so the column takes the whole content
   // width instead of leaving an empty 104 pt track (Rob, 2026-11-28).
-  fnMainWide: { width: CONTENT_WIDTH, flexDirection: 'column', gap: 4 },
-  // Mockup `.rf-pair`: two ruled fields side by side, 8 pt gutter.
-  rfPair: { flexDirection: 'row' },
-  rfPairCellLeft: { flex: 1, paddingRight: 4 },
-  rfPairCellRight: { flex: 1, paddingLeft: 4 },
+  fnMainWide: {
+    width: CONTENT_WIDTH,
+    flexDirection: 'column',
+    gap: 4,
+    justifyContent: 'space-between',
+  },
 
   ident: {
     flexDirection: 'row',
@@ -224,6 +233,49 @@ const sheetStyles = StyleSheet.create({
     textTransform: 'uppercase',
   },
   num: { textAlign: 'center' }, // mockup `.tbl .fn-num{text-align:center}`
+
+  // ---- .eq: installed equipment label/value blocks (mockup pass 12) --------
+  // `.eq{border-top:.75;border-left:.75}` — the wrapper opens the grid; every
+  // device closes it with its own bottom/right rules.
+  eq: {
+    flexDirection: 'column',
+    borderTopWidth: RULE_W,
+    borderTopColor: FCN_TOKENS.rule,
+    borderLeftWidth: RULE_W,
+    borderLeftColor: FCN_TOKENS.rule,
+  },
+  // `.eq .it{grid-template-columns:94pt minmax(0,1fr);column-gap:7pt;row-gap:.5pt;padding:2.2pt 4pt 2.2pt 6pt;border-bottom:.75;border-right:.75}`
+  eqItem: {
+    flexDirection: 'row',
+    paddingTop: 2.2,
+    paddingBottom: 2.2,
+    paddingLeft: 6,
+    paddingRight: 4,
+    borderBottomWidth: RULE_W,
+    borderBottomColor: FCN_TOKENS.rule,
+    borderRightWidth: RULE_W,
+    borderRightColor: FCN_TOKENS.rule,
+  },
+  // `.eq .dn{font-weight:700;font-size:7.5pt;white-space:nowrap}` + the 7 pt
+  // column gap as a margin (the name never wraps out of its slot).
+  eqName: { width: 94, marginRight: 7, ...FONT_BOLD, fontSize: 7.5, whiteSpace: 'nowrap' },
+  eqMain: { flex: 1, flexDirection: 'column', rowGap: 0.5, minWidth: 0 },
+  // `.eq .ln{display:flex;flex-wrap:wrap;gap:0 8pt;font-size:7.4pt}` — labels
+  // print as written (BRIEF gate greps the mixed-case contract strings).
+  eqLine: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 8, fontSize: 7.4 },
+  // `.eq .ln.set{gap:0 6.5pt;font-size:6.5pt}` — only when a setting exists.
+  eqSet: { columnGap: 6.5, fontSize: 6.5 },
+  // `.eq .pr{display:inline-flex;gap:2.5pt}`
+  eqPair: { flexDirection: 'row', alignItems: 'baseline' },
+  // `.eq .k{font-weight:700;font-size:6.5pt;letter-spacing:.05em;color:muted;
+  // text-transform:uppercase}` (.05em at 6.5 pt ≈ 0.33 pt)
+  eqLabel: { ...FONT_BOLD, fontSize: 6.5, letterSpacing: 0.33, color: FCN_TOKENS.muted, marginRight: 2.5, textTransform: 'uppercase' },
+  // `.eq .v{font-variant-numeric:tabular-nums}` — no font feature in react-pdf;
+  // the default numeric rendering stands.
+  eqValue: {},
+  // `.eq .nt{color:muted;font-size:7pt}` / `.eq .ln.set .nt{margin-left:auto}`
+  eqNote: { fontSize: 7, color: FCN_TOKENS.muted },
+  eqNoteRight: { marginLeft: 'auto' as unknown as number },
 
   // ---- .sitenotes -----------------------------------------------------------
   sitenotes: {

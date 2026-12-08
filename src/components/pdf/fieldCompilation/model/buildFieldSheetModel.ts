@@ -17,13 +17,14 @@ import {
   isNum,
   mobileOf,
   newestFirst,
-  phoneOf,
   recIntervalHours,
   splitSiteNote,
   text,
   unitOf,
+  wiInt,
+  wiMicGain,
 } from './format'
-import type { AssetLike, Row, SheetObservation } from './types'
+import type { AssetLike, EquipmentItem, Row, SheetObservation } from './types'
 
 export const buildFieldSheetModel = ({
   well,
@@ -97,18 +98,39 @@ export const buildFieldSheetModel = ({
       ? `Previous DTW Below MP: ${fixed(latestDtw)} ${depthUnit} (${formatSheetDate(latest.observation_datetime)})`
       : ''
 
-  const equipmentRows: Row[] = [...sensorDeployments]
+  // Installed equipment as label/value blocks (mockup pass 12): only active
+  // deployments are eligible, newest two first. Missing means absent — the
+  // adapter fills '-' into sensor_name/model/type/serial/notes for the
+  // on-screen grid, and text() strips it here so no dash ever reaches print.
+  const equipment: EquipmentItem[] = [...sensorDeployments]
+    .filter((row) => !row.isUnattached && !text(row.datetime_removed))
     .sort((a, b) => (b.datetime_installed ? new Date(b.datetime_installed).getTime() : 0) - (a.datetime_installed ? new Date(a.datetime_installed).getTime() : 0))
     .slice(0, 2)
-    .map((row) => ({
-      type: text(row.sensor_type),
-      model: text(row.sensor_model),
-      serial: text(row.serial_no),
-      cable: text(row.hanging_cable_length),
-      interval: recIntervalHours(row),
-      installed: formatSheetDate(row.datetime_installed),
-      notes: text(row.notes),
-    }))
+    .map((row) => {
+      const name = text(row.sensor_type) || text(row.sensor_name)
+      const facts: Array<[string, string]> = []
+      const fact = (label: string, value: string) => {
+        if (value.trim()) facts.push([label, value])
+      }
+      fact('Model', text(row.sensor_model))
+      fact('Serial No', text(row.serial_no))
+      fact('Cable Length (ft)', text(row.hanging_cable_length))
+      fact('Rec Interval (hr)', recIntervalHours(row))
+      fact('Installed', formatSheetDate(row.datetime_installed))
+      // Acoustic settings (BDMS-1583): integers print bare, Mic Gain prints
+      // On/Off. Duration is carried on the row but never printed — no unit.
+      const settings: Array<[string, string]> = []
+      const setting = (label: string, value: string) => {
+        if (value.trim()) settings.push([label, value])
+      }
+      setting('Min Sound Depth', wiInt(row.nma_WI_MinSoundDepth))
+      setting('Start Frequency', wiInt(row.nma_WI_StartFrequency))
+      setting('End Frequency', wiInt(row.nma_WI_EndFrequency))
+      setting('Magnitude', wiInt(row.nma_WI_Magnitude))
+      setting('Mic Gain', wiMicGain(row.nma_WI_MicGain))
+      return { name, facts, settings, notes: text(row.notes) }
+    })
+    .filter((item) => Boolean(item.name))
 
   const siteNotes = [...((well.site_notes ?? well.notes ?? []) as Array<{ content?: string | null; created_at?: string | null } | null>)]
     .filter(Boolean)
@@ -149,19 +171,13 @@ export const buildFieldSheetModel = ({
       )} (${formatSheetDate(newestReading.observation_datetime)})`
     : ''
 
-  // 24-hour line: the well's agency (NM OSE) contact when one has a phone.
-  const agencyContact = visible.find(
-    (c) => /nm\s*ose|nmose|office of the state engineer/i.test(`${c?.organization ?? ''} ${c?.name ?? ''}`) && (phoneOf(c) || mobileOf(c))
-  )
-  const agencyPhone = agencyContact ? phoneOf(agencyContact) || mobileOf(agencyContact) : ''
-
   return {
     printed: formatSheetDate(printedAt),
     primaryContact,
     secondaryContact,
     lastRows,
     previous,
-    equipmentRows,
+    equipment,
     siteNotes,
     images,
     readings,
@@ -169,7 +185,6 @@ export const buildFieldSheetModel = ({
     fieldStaff,
     depthUnit,
     lastRecorded,
-    agencyPhone,
   }
 }
 

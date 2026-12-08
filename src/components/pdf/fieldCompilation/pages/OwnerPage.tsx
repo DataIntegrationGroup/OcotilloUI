@@ -8,7 +8,7 @@ import { Image, Page, Path, Rect, Svg, Text, View } from '@react-pdf/renderer'
 import type { IContact, IWell } from '@/interfaces/ocotillo'
 import { buildWeaverLocationUrl } from '@/utils/wellPublicUrls'
 import { READING_COLS } from '../model/columns'
-import { emailOf, FCN_TEAM_EMAIL, fixed, mobileOf, oseOf, siteNameOf, text, unitOf } from '../model/format'
+import { fixed, mobileOf, oseOf, siteNameOf, text, unitOf } from '../model/format'
 import type { FieldSheetModel } from '../model/types'
 import { PdfTable as Tbl } from '../primitives/PdfTable'
 import { ownerStyles } from '../styles/owner'
@@ -41,14 +41,12 @@ export const OwnerPage = ({
   model,
   hydrographImage,
   qrDataUrl,
-  hotlinePhone,
   fieldStaffContact,
 }: {
   well: IWell
   model: FieldSheetModel
   hydrographImage?: string | null
   qrDataUrl?: string
-  hotlinePhone?: string
   /** Backend-resolved staff contact for this well; when present it wins over
    *  the name match against the well's loaded contacts. */
   fieldStaffContact?: IContact
@@ -60,13 +58,9 @@ export const OwnerPage = ({
     ? {
         name: text(fieldStaffContact.name) || model.fieldStaff.name,
         mobile: mobileOf(fieldStaffContact),
-        email: emailOf(fieldStaffContact),
       }
     : model.fieldStaff
   const weaverUrl = buildWeaverLocationUrl(well.name)
-  // 24-hour line: the caller's number, else the well's NM OSE contact phone
-  // (buildFieldSheetModel.agencyPhone); with neither, the line is omitted.
-  const hotline = hotlinePhone || model.agencyPhone
   return (
     <Page size="LETTER" style={s.page}>
       <View style={[s.hdr2, s.p2Block]}>
@@ -135,6 +129,10 @@ export const OwnerPage = ({
         rows={model.readings}
         style={[s.p2Block, { marginBottom: 6 }]}
       />
+      {/* Mockup pass 11 `.tblnote`: muted 7.6 pt note under the readings table. */}
+      <Text style={s.tblNote}>
+        Each date is one visit by a hydrographer. When the dots are far apart, no one measured your well in between.
+      </Text>
 
       {/* Mockup `.foot`: 6 pt above the rule, and the block is bottom-pinned,
           so the 14 pt the pass-8 chart added has to come out of the gap, not
@@ -159,20 +157,10 @@ export const OwnerPage = ({
                 {`  ${fieldStaff.name}${fieldStaff.mobile ? ` · ${fieldStaff.mobile}` : ''}`}
               </Text>
             ) : null}
-            {/* Mockup pass 7 drops the street address. The 24-hour line prints
-                only with a real number (caller's, else the OSE contact's). */}
-            {hotline ? (
-              <Text style={s.askLine}>
-                <Text style={s.k}>24-hour line</Text>
-                {`  ${hotline}`}
-              </Text>
-            ) : null}
           </View>
         </View>
-        <View style={s.emails}>
-          <Text style={s.emailText}>{FCN_TEAM_EMAIL}</Text>
-          {fieldStaff.email ? <Text style={s.emailText}>{fieldStaff.email}</Text> : null}
-        </View>
+        {/* Mockup pass 11: one line, no staff address. */}
+        <Text style={s.emailText}>For questions email us at nmbg-waterlevels@nmt.edu</Text>
       </View>
     </Page>
   )

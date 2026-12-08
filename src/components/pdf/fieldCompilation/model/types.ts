@@ -22,5 +22,20 @@ export type AssetLike = {
 }
 export type Row = Record<string, string>
 
+/**
+ * One installed device as the sheet prints it (mockup pass 12 `.eq .it`):
+ * a name slot plus label/value pairs. `facts` are line 1 (Model · Serial No ·
+ * Cable Length · Rec Interval · Installed), `settings` line 2 (the acoustic
+ * nma_WI_* contract); only pairs with a value are present — missing means
+ * absent, never a dash. `notes` ride the settings line when there is one,
+ * otherwise the end of line 1, and are '' when absent.
+ */
+export type EquipmentItem = {
+  name: string
+  facts: Array<[string, string]>
+  settings: Array<[string, string]>
+  notes: string
+}
+
 export type FieldSheetInput = Parameters<typeof buildFieldSheetModel>[0]
 export type FieldSheetModel = ReturnType<typeof buildFieldSheetModel>
