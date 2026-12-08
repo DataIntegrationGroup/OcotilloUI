@@ -36,8 +36,10 @@ export const WellShowPdfPreview = () => {
     useState<HydrographPdfResult | null>(null)
   const hydrographImage = hydrographImageOf(hydrographResult)
   // Owner sheet (page 2) sits behind the Report rail toggle, as in the mockup.
-  // A single well's preview is expected to include it, so it starts on.
-  const [includeOwnerPage, setIncludeOwnerPage] = useState(true)
+  // The owner leave-behind is opt-in: the preview starts Off (page 1 only),
+  // matching pagesFor()'s default and the batch export dialog. Toggling On
+  // adds page 2 to the viewer document and to the download.
+  const [includeOwnerPage, setIncludeOwnerPage] = useState(false)
   const { canViewConfidential } = useAccessCapabilities()
 
   // No on-screen PDF options remain; the hydrograph's chart options live with the
