@@ -179,4 +179,16 @@ describe('DataTable', () => {
     expect(screen.getByText('Details for Well B')).toBeInTheDocument()
     expect(navigate).not.toHaveBeenCalled()
   })
+
+  it('does not expand details when a row is double-clicked', async () => {
+    const user = userEvent.setup()
+    render(<ExpandableHarness />)
+
+    await user.dblClick(screen.getByText('Well A'))
+
+    expect(screen.queryByText('Details for Well A')).not.toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Expand details for Well A' })
+    ).toHaveAttribute('aria-expanded', 'false')
+  })
 })
