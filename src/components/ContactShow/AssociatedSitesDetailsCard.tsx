@@ -8,7 +8,6 @@ import {
   useReactTable,
 } from '@tanstack/react-table'
 import { useMemo, useState } from 'react'
-import { AssociatedSiteReportActions } from '@/components/ContactShow/AssociatedSiteReportActions'
 import { AssociatedSitesMap } from '@/components/ContactShow/AssociatedSitesMap'
 import { DataTable, DataTableColumnHeader } from '@/components/DataTable'
 import type { AssociatedSiteRow } from '@/hooks/useAssociatedSiteRows'
@@ -82,12 +81,6 @@ export const AssociatedSitesDetailsCard = ({
         ),
         cell: ({ row }) =>
           measure(row.original.holeDepth, row.original.holeDepthUnit, 'N/A'),
-      },
-      {
-        id: 'report',
-        header: 'Report',
-        enableSorting: false,
-        cell: ({ row }) => <AssociatedSiteReportActions row={row.original} />,
       },
     ],
     []
