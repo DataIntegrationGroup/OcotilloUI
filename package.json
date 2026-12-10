@@ -14,6 +14,7 @@
     "test:ui": "vitest --ui",
     "test:run": "vitest run",
     "test:coverage": "vitest run --coverage",
+    "test:pdf-diff": "node scripts/fcn-diff.mjs",
     "lint": "biome lint .",
     "lint:fix": "biome lint . --write",
     "lint:fix:unsafe": "biome lint . --write --unsafe",

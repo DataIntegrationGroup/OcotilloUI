@@ -1,0 +1,244 @@
+/**
+ * Render-only harness for the Field Compilation Notes PDF (BDMS-1633a).
+ *
+ * Imports the shipped document component (src/components/pdf/FieldCompilationNotesPdf)
+ * exactly as the vitest suite does and writes US-Letter PDFs with react-pdf's
+ * Node renderer. No application source is touched; this file only consumes it.
+ *
+ * Run via vite-node so the repo's Vite + tsconfig-paths resolution picks up the
+ * `@/` aliases used inside the component tree (no new deps, no build step):
+ *
+ *   node_modules/.bin/vite-node scripts/render-fcn.ts \
+ *     --fixtures src/test/fcn/fixtures --out <dir>
+ *
+ * renders every frozen fixture twice (<name>-72.pdf, <name>-150.pdf: the raster
+ * resolution each is compared at), each with the fixture's fixed `printedAt`
+ * (`withFixedNow`), and writes <dir>/manifest.json.
+ * `node scripts/fcn-diff.mjs <before> <after>` compares two such directories.
+ *
+ * Page contract at this cut: the legacy packet always prints four pages per
+ * sheet, so a fixture's expected page count is sheets × 4 (a one-well batch is
+ * 4, 12-batch-three-mixed is 12).
+ */
+
+import { spawnSync } from 'node:child_process'
+import fs, { readFile, writeFile } from 'node:fs/promises'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { renderToBuffer } from '@react-pdf/renderer'
+import { createElement } from 'react'
+import type { IContact, IWell } from '@/interfaces/ocotillo'
+
+// App modules load lazily (main): their import graph reads Vite's
+// `import.meta.env`, which only vite-node provides. Under tsx / plain node the
+// script re-runs itself through vite-node first (see main).
+const loadApp = async () => ({
+  ...(await import('../src/components/pdf/FieldCompilationNotesPdf')),
+  ...(await import('../src/components/pdf/OcotilloDocument')),
+})
+type App = Awaited<ReturnType<typeof loadApp>>
+let FieldCompilationNotesPdf: App['FieldCompilationNotesPdf']
+let OcotilloDocument: App['OcotilloDocument']
+
+const REPO_ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
+
+// ─── Clock (decision D3=A) ─────────────────────────────────────────────────
+// The monolith derives `exportDate` from `new Date()` internally; there is no
+// `printedAt` prop at this cut. Rendering a pair across midnight would differ
+// on every page for no real reason, so pin the clock per fixture
+// (`fixture.printedAt`, a fixture-only field).
+const RealDate = globalThis.Date
+
+async function withFixedNow<T>(iso: string, fn: () => Promise<T>): Promise<T> {
+  const fixed = new RealDate(iso).getTime()
+  class FixedDate extends RealDate {
+    constructor(...args: any[]) {
+      // @ts-expect-error variadic super
+      super(...(args.length ? args : [fixed]))
+    }
+    static now() {
+      return fixed
+    }
+  }
+  globalThis.Date = FixedDate as DateConstructor
+  try {
+    return await fn()
+  } finally {
+    globalThis.Date = RealDate
+  }
+}
+
+// ─── Fixture mode ───────────────────────────────────────────────────────────
+
+const argValue = (flag: string): string | undefined => {
+  const i = process.argv.indexOf(flag)
+  return i >= 0 ? process.argv[i + 1] : undefined
+}
+
+/** One well's frozen sheet data (src/test/fcn/fixtures/*.json). */
+type FixtureSheet = {
+  well: IWell
+  contacts: IContact[]
+  assets: unknown[]
+  observations: unknown[]
+  sensorDeployments: unknown[]
+  sampleMethodsBySampleId?: Record<number, string>
+  /** Repo-relative PNG path, or null for "Hydrograph unavailable". */
+  hydrograph?: string | null
+}
+/** Only the keys the legacy component still accepts are read. */
+type FixtureOptions = {
+  standalone: boolean
+  /** Retained in the fixture JSON for when 1633b/1634 reintroduces the page.
+   *  The legacy component has no owner page, so this is inert here. */
+  includeOwnerPage?: boolean
+  includeConfidentialContacts?: boolean
+}
+type Fixture = FixtureSheet & {
+  name: string
+  description: string
+  printedAt: string
+  options: FixtureOptions
+  /** Batch fixture: several wells in one parent document. */
+  batch?: FixtureSheet[]
+}
+
+/**
+ * The props the app passes for one well, from frozen data. Everything the
+ * reference script derived for FieldSheetDocument (owner page, QR data URLs,
+ * compilation model, year span, staff lookup) is absent: the legacy component
+ * reads only these nine props.
+ */
+const fixtureSheet = async (
+  sheet: FixtureSheet,
+  options: FixtureOptions,
+  key?: number
+) =>
+  createElement(FieldCompilationNotesPdf, {
+    key,
+    well: sheet.well,
+    contacts: sheet.contacts,
+    assets: sheet.assets,
+    observations: sheet.observations,
+    sensorDeployments: sheet.sensorDeployments,
+    hydrographImage: sheet.hydrograph
+      ? `data:image/png;base64,${(await readFile(path.join(REPO_ROOT, sheet.hydrograph))).toString('base64')}`
+      : null,
+    sampleMethodsBySampleId: sheet.sampleMethodsBySampleId ?? {},
+    includeConfidentialContacts: options.includeConfidentialContacts ?? true,
+    standalone: options.standalone,
+  } as any)
+
+const fixtureDocument = async (fixture: Fixture) => {
+  const sheets = fixture.batch ?? [fixture]
+  const elements = await Promise.all(
+    sheets.map((sheet, i) => fixtureSheet(sheet, fixture.options, i))
+  )
+  // Standalone: the component is the document. Embedded: bare pages inside a
+  // parent document, as the batch export renders them.
+  return fixture.options.standalone && sheets.length === 1
+    ? elements[0]
+    : createElement(
+        OcotilloDocument,
+        { title: fixture.name, subject: 'Batch Well Field Data Report' },
+        ...elements
+      )
+}
+
+const PAGES_PER_SHEET = 4
+
+async function renderFixtures(dir: string, out: string): Promise<void> {
+  await fs.mkdir(out, { recursive: true })
+  const names = (await fs.readdir(dir))
+    .filter((f) => f.endsWith('.json'))
+    .sort()
+  const manifest: Array<Record<string, unknown>> = []
+  const wrongPageCounts: string[] = []
+  let pdfCount = 0
+  for (const file of names) {
+    const fixture = JSON.parse(
+      await readFile(path.join(dir, file), 'utf8')
+    ) as Fixture
+    const files: Record<string, number> = {}
+    // Page contract: the legacy packet prints four pages per sheet.
+    const expectedPages = (fixture.batch ?? [fixture]).length * PAGES_PER_SHEET
+    // Two renders: each is rasterised at its own resolution, and the pair
+    // doubles as a determinism check.
+    for (const dpi of [72, 150]) {
+      const document = await fixtureDocument(fixture)
+      const buffer = await withFixedNow(fixture.printedAt, () =>
+        renderToBuffer(document as any)
+      )
+      const name = `${fixture.name}-${dpi}.pdf`
+      await writeFile(path.join(out, name), buffer)
+      files[name] = buffer.length
+      pdfCount++
+      const pages = (
+        buffer.toString('latin1').match(/\/Type\s*\/Page(?!s)/g) ?? []
+      ).length
+      if (pages !== expectedPages)
+        wrongPageCounts.push(
+          `${name}: ${pages} pages, expected ${expectedPages}`
+        )
+    }
+    manifest.push({
+      name: fixture.name,
+      description: fixture.description,
+      printedAt: fixture.printedAt,
+      options: fixture.options,
+      sheets: (fixture.batch ?? [fixture]).length,
+      pages: expectedPages,
+      files,
+    })
+    console.log(
+      `fixture ${fixture.name}: ${Object.entries(files)
+        .map(([f, b]) => `${f} ${b} B`)
+        .join(', ')} (${expectedPages} pages)`
+    )
+  }
+  await writeFile(
+    path.join(out, 'manifest.json'),
+    `${JSON.stringify(manifest, null, 2)}\n`
+  )
+  console.log(
+    `Rendered ${manifest.length} fixtures, ${pdfCount} PDFs -> ${out}`
+  )
+  if (wrongPageCounts.length) {
+    throw new Error(`page contract broken:\n  ${wrongPageCounts.join('\n  ')}`)
+  }
+  console.log(`Page contract: every sheet prints ${PAGES_PER_SHEET} pages`)
+}
+
+async function main(): Promise<void> {
+  if (!(import.meta as { env?: unknown }).env && !process.env.FCN_VITE_NODE) {
+    const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
+    const run = spawnSync(
+      path.join(root, 'node_modules/.bin/vite-node'),
+      [fileURLToPath(import.meta.url), ...process.argv.slice(2)],
+      {
+        stdio: 'inherit',
+        cwd: root,
+        env: { ...process.env, FCN_VITE_NODE: '1' },
+      }
+    )
+    process.exit(run.status ?? 1)
+  }
+  ;({ FieldCompilationNotesPdf, OcotilloDocument } = await loadApp())
+
+  const fixturesArg = argValue('--fixtures')
+  if (!fixturesArg) {
+    console.error(
+      'usage: node_modules/.bin/vite-node scripts/render-fcn.ts --fixtures <dir> --out <dir>'
+    )
+    process.exit(2)
+  }
+  await renderFixtures(fixturesArg, argValue('--out') ?? '/tmp/fcn-fixtures')
+}
+
+// Awaited at top level: vite-node closes its module server once the entry
+// module finishes evaluating, and main() loads the app modules lazily.
+await main().catch((err) => {
+  console.error('render-fcn: failed to write PDF')
+  console.error(err)
+  process.exit(1)
+})
