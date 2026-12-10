@@ -28,6 +28,14 @@ node_modules/.bin/vite-node scripts/render-fcn.ts --fixtures src/test/fcn/fixtur
 npm run test:pdf-diff -- <baselineDir> /tmp/fcn-after
 ```
 
+Recorded environment: `@react-pdf/renderer` is pinned by `package-lock.json`
+(4.4.0 at this cut), with Node 22 and Poppler 26.08.0 (`pdfinfo`, `pdftoppm`,
+`pdftotext`). Render both directories from the same `npm ci` install and the
+same Poppler build; the gate has no committed PDF baselines. `fcn-diff.mjs`
+prints the Poppler versions to stderr and exits 2 with an environment error if
+any of the three tools is missing. `manifest.json` records the renderer and
+Node versions used for that run.
+
 The diff rasterises every page with `pdftoppm -gray` at the file's dpi and requires
 identical bytes, and compares `pdftotext -bbox-layout` word boxes at 0.01 pt. It never
 hashes whole PDFs: `/CreationDate` and `/ID` change on every render by design.

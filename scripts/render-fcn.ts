@@ -23,6 +23,7 @@
 
 import { spawnSync } from 'node:child_process'
 import fs, { readFile, writeFile } from 'node:fs/promises'
+import { createRequire } from 'node:module'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { renderToBuffer } from '@react-pdf/renderer'
@@ -41,6 +42,8 @@ let FieldCompilationNotesPdf: App['FieldCompilationNotesPdf']
 let OcotilloDocument: App['OcotilloDocument']
 
 const REPO_ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
+const require = createRequire(import.meta.url)
+const REACT_PDF_VERSION = require('@react-pdf/renderer/package.json').version as string
 
 // ─── Clock (decision D3=A) ─────────────────────────────────────────────────
 // The monolith derives `exportDate` from `new Date()` internally; there is no
@@ -188,6 +191,8 @@ async function renderFixtures(dir: string, out: string): Promise<void> {
       options: fixture.options,
       sheets: (fixture.batch ?? [fixture]).length,
       pages: expectedPages,
+      reactPdf: REACT_PDF_VERSION,
+      node: process.version,
       files,
     })
     console.log(

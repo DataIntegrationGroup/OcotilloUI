@@ -14,7 +14,7 @@
  * every render. Exits non-zero on any difference. Needs poppler only
  * (pdfinfo, pdftoppm, pdftotext); /opt/homebrew/bin is searched after PATH.
  */
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -31,6 +31,28 @@ const [beforeDir, afterDir] = args
 if (!beforeDir || !afterDir) {
   console.error('usage: node scripts/fcn-diff.mjs [--text] <beforeDir> <afterDir>')
   process.exit(2)
+}
+
+// Fail as an environment error, not a stack trace, when Poppler is absent.
+// Versions go to stderr so `--text` can still be piped and expected to be
+// empty on a clean comparison.
+const POPPLER_TOOLS = ['pdfinfo', 'pdftoppm', 'pdftotext']
+for (const tool of POPPLER_TOOLS) {
+  const probe = spawnSync(tool, ['-v'], { env, encoding: 'utf8' })
+  if (probe.error || probe.status !== 0) {
+    const reason =
+      probe.error?.code === 'ENOENT'
+        ? 'not found on PATH'
+        : `failed to run (status ${probe.status ?? 'none'})`
+    console.error(`fcn-diff: ${tool} is ${reason}.`)
+    console.error('Install Poppler and ensure pdfinfo, pdftoppm, and pdftotext are on PATH.')
+    process.exit(2)
+  }
+  const version = `${probe.stdout}\n${probe.stderr}`
+    .split('\n')
+    .map((line) => line.trim())
+    .find(Boolean)
+  console.error(`fcn-diff: ${version ?? `${tool} (version unavailable)`}`)
 }
 
 const pageCount = (pdf) => Number(/^Pages:\s+(\d+)/m.exec(run('pdfinfo', [pdf]))?.[1] ?? 0)
