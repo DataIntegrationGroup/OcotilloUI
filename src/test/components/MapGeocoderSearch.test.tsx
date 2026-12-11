@@ -41,6 +41,14 @@ const streetRow: GeocodeResult = {
   precision: 'street',
 }
 
+const cityRow: GeocodeResult = {
+  id: 'photon-city',
+  label: 'Socorro, New Mexico',
+  center: [-106.9, 34.06],
+  source: 'photon',
+  precision: 'place',
+}
+
 const renderSearch = () => {
   const onSelect = vi.fn()
   const queryClient = new QueryClient({
@@ -95,12 +103,23 @@ describe('MapGeocoderSearch result labels', () => {
     expect(
       await screen.findByText('N Fowler Street, Hobbs, New Mexico')
     ).toBeInTheDocument()
-    expect(
-      screen.getByText('Street found — no matching address.')
-    ).toBeInTheDocument()
+    expect(await screen.findByText('Street match only.')).toBeInTheDocument()
     expect(
       screen.queryByText('Address matches: U.S. Census Bureau')
     ).not.toBeInTheDocument()
+  })
+
+  it('shows no Address or Street caption for a city row', async () => {
+    searchPlacesMock.mockResolvedValue([cityRow])
+    renderSearch()
+
+    await typeQuery('Socorro')
+
+    expect(
+      await screen.findByText('Socorro, New Mexico')
+    ).toBeInTheDocument()
+    expect(screen.queryByText('Address')).not.toBeInTheDocument()
+    expect(screen.queryByText('Street')).not.toBeInTheDocument()
   })
 
   it('shows the empty message when nothing matched', async () => {

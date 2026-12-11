@@ -96,21 +96,45 @@ describe('normalizePhotonFeatures', () => {
 
 // ------------------------------------------------------------------ source
 describe('Photon precision', () => {
-  it('marks a house row as an address and a street row as a street', () => {
+  it('marks a house row with a number as an address', () => {
     const [house] = normalizePhotonFeatures([
       feature({ housenumber: '801', street: 'Leroy Place', type: 'house' }),
-    ])
-    const [street] = normalizePhotonFeatures([
-      feature({ name: 'Leroy Place', type: 'street' }),
-    ])
-    const [other] = normalizePhotonFeatures([
-      feature({ name: 'Socorro', type: 'city' }),
     ])
 
     expect(house.source).toBe('photon')
     expect(house.precision).toBe('address')
+  })
+
+  it('marks a street row as a street', () => {
+    const [street] = normalizePhotonFeatures([
+      feature({ name: 'Leroy Place', type: 'street' }),
+    ])
+
     expect(street.precision).toBe('street')
-    expect(other.precision).toBe('address')
+  })
+
+  it('marks a city row as a place', () => {
+    const [city] = normalizePhotonFeatures([
+      feature({ name: 'Socorro', state: 'New Mexico', type: 'city' }),
+    ])
+
+    expect(city.precision).toBe('place')
+  })
+
+  it('marks a county row as a place', () => {
+    const [county] = normalizePhotonFeatures([
+      feature({ name: 'Socorro', state: 'New Mexico', type: 'county' }),
+    ])
+
+    expect(county.precision).toBe('place')
+  })
+
+  it('marks a named POI without a house number as a place', () => {
+    const [poi] = normalizePhotonFeatures([
+      feature({ name: 'Socorro High School', type: 'house' }),
+    ])
+
+    expect(poi.precision).toBe('place')
   })
 })
 

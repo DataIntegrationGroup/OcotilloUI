@@ -46,12 +46,13 @@ export type PhotonFeature = {
 export type GeocodeSource = 'photon' | 'census'
 
 /**
- * How exact the row is. `address` is a Photon house result, `street` a Photon
- * street with no house number, and `interpolated` a Census address: Census
+ * How exact the row is. `address` is a row whose label begins with a house
+ * number, `street` a street with no house number, `place` a city, county,
+ * locality, POI, or anything else, and `interpolated` a Census address: Census
  * matches an address range on a TIGER line, so it is approximate by nature and
  * exposes no accuracy field to calibrate against.
  */
-export type GeocodePrecision = 'address' | 'street' | 'interpolated'
+export type GeocodePrecision = 'address' | 'street' | 'place' | 'interpolated'
 
 export type GeocodeResult = {
   id: string
@@ -167,10 +168,16 @@ export const normalizePhotonFeatures = (
           center: [center[0], center[1]] as [number, number],
           ...(bbox ? { bbox } : {}),
           source: 'photon' as const,
+          // Precision by what the row is, not just Photon's raw type: a house
+          // number at the head of the label means an address, a street row means
+          // a street, and anything else (city, county, POI without a number) is
+          // a place.
           precision:
             properties?.type === 'street'
               ? ('street' as const)
-              : ('address' as const),
+              : startsWithHouseNumber(label)
+                ? ('address' as const)
+                : ('place' as const),
         },
         kind: properties?.type,
       },

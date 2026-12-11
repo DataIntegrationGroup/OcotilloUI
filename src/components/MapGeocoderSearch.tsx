@@ -22,11 +22,14 @@ const DEBOUNCE_MS = 300
 /**
  * The second line of a result row. A Census row is an address interpolated from
  * a TIGER range, not a surveyed point, so it says so instead of looking exact;
- * a Photon street row is a street with no house number.
+ * a Photon street row is a street with no house number. A place (city, county,
+ * POI) gets no caption — MUI renders nothing for `undefined` secondary text.
  */
-const describeResult = (result: GeocodeResult): string => {
+const describeResult = (result: GeocodeResult): string | undefined => {
   if (result.source === 'census') return 'Approximate · Census'
-  return result.precision === 'street' ? 'Street' : 'Address'
+  if (result.precision === 'street') return 'Street'
+  if (result.precision === 'address') return 'Address'
+  return undefined
 }
 
 interface MapGeocoderSearchProps {
@@ -196,7 +199,7 @@ export const MapGeocoderSearch = ({
               </List>
               {hasOnlyStreetResults && (
                 <Typography variant="body2" sx={{ px: 1.5, py: 1 }}>
-                  Street found &mdash; no matching address.
+                  Street match only.
                 </Typography>
               )}
               {hasCensusResult && (
