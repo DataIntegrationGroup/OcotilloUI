@@ -1,5 +1,10 @@
 import axios from 'axios'
 
+import { getAccessToken } from '@/providers/authentik-provider'
+import { settings } from '@/settings'
+import { fetchConfig } from '@/utils/ApiFetch'
+import { ApiUriBuilder } from '@/utils/ApiUriBuilder'
+
 /**
  * Forward geocoding against Photon, komoot's OpenStreetMap-backed search.
  *
@@ -37,11 +42,24 @@ export type PhotonFeature = {
   properties?: PhotonProperties
 }
 
+/** Where a row came from: the map credits each one differently. */
+export type GeocodeSource = 'photon' | 'census'
+
+/**
+ * How exact the row is. `address` is a Photon house result, `street` a Photon
+ * street with no house number, and `interpolated` a Census address: Census
+ * matches an address range on a TIGER line, so it is approximate by nature and
+ * exposes no accuracy field to calibrate against.
+ */
+export type GeocodePrecision = 'address' | 'street' | 'interpolated'
+
 export type GeocodeResult = {
   id: string
   label: string
   center: [number, number]
   bbox?: [number, number, number, number]
+  source: GeocodeSource
+  precision: GeocodePrecision
 }
 
 const isLonLat = (value: unknown): value is [number, number] =>
@@ -148,6 +166,11 @@ export const normalizePhotonFeatures = (
           label,
           center: [center[0], center[1]] as [number, number],
           ...(bbox ? { bbox } : {}),
+          source: 'photon' as const,
+          precision:
+            properties?.type === 'street'
+              ? ('street' as const)
+              : ('address' as const),
         },
         kind: properties?.type,
       },
@@ -188,4 +211,198 @@ export const geocodePlaces = async (
   })
 
   return normalizePhotonFeatures(response.data?.features).slice(0, limit)
+}
+
+// ---------------------------------------------------------------------------
+// Census
+//
+// Census' `onelineaddress` service is the one authoritative address match this
+// app can reach, but it sends no `Access-Control-Allow-Origin`, so the browser
+// cannot call it. The API proxies it at `/geocode/address` and answers
+// `{"match": … | null}`; everything below trusts exactly that shape.
+// ---------------------------------------------------------------------------
+
+/** One and a half seconds: past this the user has already read Photon's list. */
+const CENSUS_TIMEOUT_MS = 1500
+
+/**
+ * A digit-leading query is the only kind worth a Census call: "3308 N Fowler"
+ * is an address, while "87801" or "Socorro" is not. A bare house number
+ * ("100") is excluded on purpose — Census answers those with nothing a map can
+ * use, and the extra request would only add latency.
+ */
+const DIGIT_LEADING = /^\s*\d+[A-Za-z]?\s+\S/
+
+export const isDigitLeading = (query: string): boolean =>
+  DIGIT_LEADING.test(query)
+
+type CensusQueryResponse = {
+  match?: { label?: unknown; center?: unknown } | null
+}
+
+/** Reduce the proxy's `{"match": …}` body to a result, or null when unmatched. */
+export const normalizeCensusMatch = (
+  payload: unknown
+): GeocodeResult | null => {
+  const match = (payload as CensusQueryResponse | null | undefined)?.match
+  if (!match || typeof match.label !== 'string' || !match.label.trim()) {
+    return null
+  }
+
+  const center = match.center
+  if (!isLonLat(center)) return null
+
+  return {
+    id: `census-${center[0]}-${center[1]}`,
+    label: match.label,
+    center: [center[0], center[1]],
+    source: 'census',
+    precision: 'interpolated',
+  }
+}
+
+/**
+ * Ask the API for one address. Never throws: a missing token, a 5xx, a timeout
+ * and a malformed body all mean "Census has nothing", and Photon's list still
+ * has to render.
+ */
+export const fetchCensusMatch = async (
+  query: string,
+  signal?: AbortSignal
+): Promise<GeocodeResult | null> => {
+  const controller = new AbortController()
+  const abort = () => controller.abort()
+  signal?.addEventListener('abort', abort, { once: true })
+  const timer = setTimeout(abort, CENSUS_TIMEOUT_MS)
+
+  try {
+    const accessToken = await getAccessToken()
+    if (!accessToken) return null
+
+    const url = new ApiUriBuilder(settings.ocotillo_api_url)
+      .setEndpoint('geocode/address')
+      .addParam('q', query)
+      .build()
+
+    const response = await fetch(url, {
+      ...fetchConfig(accessToken),
+      signal: controller.signal,
+    })
+    if (!response.ok) return null
+
+    return normalizeCensusMatch(await response.json())
+  } catch {
+    return null
+  } finally {
+    clearTimeout(timer)
+    signal?.removeEventListener('abort', abort)
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Merging
+// ---------------------------------------------------------------------------
+
+const STREET_SUFFIXES = new Set([
+  'st',
+  'street',
+  'ave',
+  'avenue',
+  'rd',
+  'road',
+  'blvd',
+  'dr',
+  'ln',
+  'ct',
+  'pl',
+])
+
+const DIRECTIONAL_WORDS = new Set(['n', 's', 'e', 'w'])
+
+/** "N FOWLER ST" and "Fowler Street" both reduce to "fowler". */
+const normalizeStreetName = (value: string): string =>
+  value
+    .toLowerCase()
+    .replace(/[.,]/g, ' ')
+    .split(/\s+/)
+    .filter(
+      (word) =>
+        word && !STREET_SUFFIXES.has(word) && !DIRECTIONAL_WORDS.has(word)
+    )
+    .join(' ')
+
+/** The street part of a label: everything before the first comma. */
+const streetSegment = (label: string): string =>
+  label.split(',')[0]?.trim() ?? ''
+
+const startsWithHouseNumber = (segment: string): boolean =>
+  /^\s*\d/.test(segment)
+
+const censusStreetName = (label: string): string =>
+  normalizeStreetName(streetSegment(label).replace(/^\s*\d+[A-Za-z]?\s+/, ''))
+
+/**
+ * Prepend the Census match, then drop only the Photon row it clearly duplicates:
+ * a street result with no house number whose street name reduces to the same
+ * words. Anything less certain — a house row, a different name, an unreadable
+ * label — keeps both, because a missing address is worse than a repeated one.
+ */
+export const mergeGeocodeResults = (
+  census: GeocodeResult | null,
+  photon: readonly GeocodeResult[],
+  limit: number
+): GeocodeResult[] => {
+  if (!census) return photon.slice(0, limit)
+
+  const censusStreet = censusStreetName(census.label)
+
+  const remaining = photon.filter((result) => {
+    if (result.precision !== 'street') return true
+
+    const segment = streetSegment(result.label)
+    if (startsWithHouseNumber(segment)) return true
+    if (!censusStreet) return true
+
+    return normalizeStreetName(segment) !== censusStreet
+  })
+
+  return [census, ...remaining].slice(0, limit)
+}
+
+/**
+ * Forward geocode a free-text place query.
+ *
+ * Photon always answers; Census is added and raced against a 1.5 s timer only
+ * for digit-leading queries, because it is the only source that resolves the
+ * addresses Photon's street-only data misses. The two go out in parallel and
+ * are merged, never rendered progressively.
+ */
+export const searchPlaces = async (
+  query: string,
+  options: {
+    proximity?: [number, number]
+    limit?: number
+    signal?: AbortSignal
+  } = {}
+): Promise<GeocodeResult[]> => {
+  const trimmed = query.trim()
+  if (!trimmed) return []
+
+  const limit = options.limit ?? 5
+
+  const [photon, census] = await Promise.allSettled([
+    geocodePlaces(trimmed, { ...options, limit }),
+    isDigitLeading(trimmed)
+      ? fetchCensusMatch(trimmed, options.signal)
+      : Promise.resolve(null),
+  ])
+
+  const censusResult = census.status === 'fulfilled' ? census.value : null
+
+  // Both sources down is a broken search; one down is a thinner list.
+  if (photon.status === 'rejected' && !censusResult) throw photon.reason
+
+  const photonResults = photon.status === 'fulfilled' ? photon.value : []
+
+  return mergeGeocodeResults(censusResult, photonResults, limit)
 }
