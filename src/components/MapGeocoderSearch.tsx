@@ -14,10 +14,20 @@ import {
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
-import { type GeocodeResult, geocodePlaces } from '@/utils/geocode'
+import { type GeocodeResult, searchPlaces } from '@/utils/geocode'
 
 const MIN_QUERY_LENGTH = 3
 const DEBOUNCE_MS = 300
+
+/**
+ * The second line of a result row. A Census row is an address interpolated from
+ * a TIGER range, not a surveyed point, so it says so instead of looking exact;
+ * a Photon street row is a street with no house number.
+ */
+const describeResult = (result: GeocodeResult): string => {
+  if (result.source === 'census') return 'Approximate · Census'
+  return result.precision === 'street' ? 'Street' : 'Address'
+}
 
 interface MapGeocoderSearchProps {
   onSelect: (result: GeocodeResult) => void
@@ -67,8 +77,8 @@ export const MapGeocoderSearch = ({
     isFetching,
     isError,
   } = useQuery({
-    queryKey: ['photon-geocode', trimmedQuery, proximityKey],
-    queryFn: ({ signal }) => geocodePlaces(trimmedQuery, { proximity, signal }),
+    queryKey: ['map-geocode', trimmedQuery, proximityKey],
+    queryFn: ({ signal }) => searchPlaces(trimmedQuery, { proximity, signal }),
     enabled: isQueryable,
     staleTime: 5 * 60 * 1000,
   })
@@ -89,6 +99,10 @@ export const MapGeocoderSearch = ({
 
   const showDropdown = isOpen && isQueryable
   const hasNoResults = !isFetching && !isError && results.length === 0
+  const hasCensusResult = results.some((result) => result.source === 'census')
+  const hasOnlyStreetResults =
+    results.length > 0 &&
+    results.every((result) => result.precision === 'street')
 
   return (
     <Box sx={{ position: 'relative' }}>
@@ -173,11 +187,31 @@ export const MapGeocoderSearch = ({
                   >
                     <ListItemText
                       primary={result.label}
+                      secondary={describeResult(result)}
                       primaryTypographyProps={{ variant: 'body2' }}
+                      secondaryTypographyProps={{ variant: 'caption' }}
                     />
                   </ListItemButton>
                 ))}
               </List>
+              {hasOnlyStreetResults && (
+                <Typography variant="body2" sx={{ px: 1.5, py: 1 }}>
+                  Street found &mdash; no matching address.
+                </Typography>
+              )}
+              {hasCensusResult && (
+                <Typography
+                  variant="caption"
+                  sx={{
+                    display: 'block',
+                    px: 1.5,
+                    py: 0.5,
+                    color: 'text.secondary',
+                  }}
+                >
+                  Address matches: U.S. Census Bureau
+                </Typography>
+              )}
               <Typography
                 variant="caption"
                 sx={{
