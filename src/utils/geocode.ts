@@ -349,9 +349,35 @@ const censusStreetName = (label: string): string =>
   normalizeStreetName(streetSegment(label).replace(/^\s*\d+[A-Za-z]?\s+/, ''))
 
 /**
+ * The locality a label names: the part after the street. Both sources order
+ * labels most-specific first, so this is the city when they have one. A state
+ * abbreviation or a postcode in that slot means the label names no locality,
+ * and the row therefore cannot be tied to a Census city.
+ */
+const localityOf = (label: string): string | null => {
+  const candidate = label
+    .split(',')
+    .map((part) => part.trim())
+    .filter(Boolean)[1]
+
+  if (!candidate) return null
+  if (/^[A-Z]{2}$/.test(candidate) || /^\d{5}(-\d{4})?$/.test(candidate)) {
+    return null
+  }
+
+  return candidate
+    .toLowerCase()
+    .replace(/[.,]/g, ' ')
+    .split(/\s+/)
+    .filter(Boolean)
+    .join(' ')
+}
+
+/**
  * Prepend the Census match, then drop only the Photon row it clearly duplicates:
  * a street result with no house number whose street name reduces to the same
- * words. Anything less certain — a house row, a different name, an unreadable
+ * words *and* whose label names the same locality. Anything less certain — a
+ * house row, a different name, a different or missing city, an unreadable
  * label — keeps both, because a missing address is worse than a repeated one.
  */
 export const mergeGeocodeResults = (
@@ -363,14 +389,26 @@ export const mergeGeocodeResults = (
 
   const censusStreet = censusStreetName(census.label)
 
+  const censusLocality = localityOf(census.label)
+
   const remaining = photon.filter((result) => {
     if (result.precision !== 'street') return true
 
     const segment = streetSegment(result.label)
     if (startsWithHouseNumber(segment)) return true
     if (!censusStreet) return true
+    if (normalizeStreetName(segment) !== censusStreet) return true
 
-    return normalizeStreetName(segment) !== censusStreet
+    // A matching street name is not enough: "N Avenue A" exists in more than
+    // one town. Drop the Photon row only when both labels name the same
+    // locality; if either names none, keep both, because a repeated row is
+    // cheaper than a deleted address.
+    const photonLocality = localityOf(result.label)
+    return !(
+      censusLocality &&
+      photonLocality &&
+      censusLocality === photonLocality
+    )
   })
 
   return [census, ...remaining].slice(0, limit)

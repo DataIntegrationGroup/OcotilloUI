@@ -252,6 +252,26 @@ describe('mergeGeocodeResults', () => {
     expect(unsure).toHaveLength(2)
   })
 
+  it('keeps a street row that names a different city', () => {
+    const merged = mergeGeocodeResults(
+      censusRow('1400 N AVENUE A, PORTALES, NM, 88130'),
+      [photonRow('N Avenue A, Hobbs, New Mexico', 'street')],
+      5
+    )
+
+    expect(merged.map((row) => row.source)).toEqual(['census', 'photon'])
+  })
+
+  it('keeps both when the Photon label names no city', () => {
+    const merged = mergeGeocodeResults(
+      censusRow('3308 N FOWLER ST, HOBBS, NM, 88240'),
+      [photonRow('N Fowler Street, Lea County, New Mexico', 'street')],
+      5
+    )
+
+    expect(merged).toHaveLength(2)
+  })
+
   it('still slices to the limit after prepending', () => {
     const photon = Array.from({ length: 5 }, (_, index) =>
       photonRow(`Place ${index}`, 'address')
