@@ -234,12 +234,61 @@ describe('mergeGeocodeResults', () => {
   it('drops a street row that is the same street, whatever the suffix', () => {
     const merged = mergeGeocodeResults(
       censusRow('3308 N FOWLER ST, HOBBS, NM, 88240'),
-      [photonRow('N Fowler Street, Hobbs, New Mexico', 'street')],
+      [photonRow('North Fowler Street, Hobbs, New Mexico', 'street')],
       5
     )
 
     expect(merged).toHaveLength(1)
     expect(merged[0].source).toBe('census')
+  })
+
+  it('treats spelled-out OSM street names as the same street', () => {
+    const cases: [string, string][] = [
+      [
+        '1 DARTMOUTH SE, RIO RANCHO, NM, 87124',
+        'Dartmouth Drive Southeast, Rio Rancho, New Mexico',
+      ],
+      ['2 CAM BAJO, ESPANOLA, NM, 87532', 'Camino Bajo, Espanola, New Mexico'],
+      [
+        '5 CHISHOLM TRL, RUIDOSO, NM, 88345',
+        'Chisholm Trail, Ruidoso, New Mexico',
+      ],
+      [
+        '7 BARCELONA CR, ALBUQUERQUE, NM, 87111',
+        'Barcelona Circle, Albuquerque, New Mexico',
+      ],
+      [
+        '9 HISTORIC HWY 66, GALLUP, NM, 87301',
+        'West Historic Highway 66, Gallup, New Mexico',
+      ],
+    ]
+
+    for (const [censusLabel, photonLabel] of cases) {
+      const merged = mergeGeocodeResults(
+        censusRow(censusLabel),
+        [photonRow(photonLabel, 'street')],
+        5
+      )
+
+      expect(merged).toHaveLength(1)
+      expect(merged[0].source).toBe('census')
+    }
+  })
+
+  it('keeps single-letter street names distinct and non-empty', () => {
+    const avenueE = mergeGeocodeResults(
+      censusRow('1400 N AVENUE A, PORTALES, NM, 88130'),
+      [photonRow('Avenue E, Portales, New Mexico', 'street')],
+      5
+    )
+    const avenueA = mergeGeocodeResults(
+      censusRow('1400 N AVENUE A, PORTALES, NM, 88130'),
+      [photonRow('Avenue A, Portales, New Mexico', 'street')],
+      5
+    )
+
+    expect(avenueE).toHaveLength(2)
+    expect(avenueA).toHaveLength(1)
   })
 
   it('keeps a house row even when the street matches', () => {
@@ -383,6 +432,18 @@ describe('searchPlaces', () => {
 
     expect(results).toHaveLength(1)
     expect(results[0].source).toBe('photon')
+  })
+
+  it('does not ask Census when the signal is already aborted', async () => {
+    const controller = new AbortController()
+    controller.abort()
+
+    const results = await searchPlaces('3308 N Fowler St, Hobbs, NM', {
+      signal: controller.signal,
+    })
+
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(results).toEqual([])
   })
 
   it('throws only when both sources fail', async () => {

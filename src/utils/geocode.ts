@@ -278,6 +278,8 @@ export const fetchCensusMatch = async (
   query: string,
   signal?: AbortSignal
 ): Promise<GeocodeResult | null> => {
+  if (signal?.aborted) return null
+
   const controller = new AbortController()
   const abort = () => controller.abort()
   signal?.addEventListener('abort', abort, { once: true })
@@ -319,13 +321,54 @@ const STREET_SUFFIXES = new Set([
   'rd',
   'road',
   'blvd',
+  'boulevard',
   'dr',
+  'drive',
   'ln',
+  'lane',
   'ct',
+  'court',
   'pl',
+  'place',
+  'cir',
+  'cr',
+  'circle',
+  'trl',
+  'trail',
+  'hwy',
+  'highway',
 ])
 
-const DIRECTIONAL_WORDS = new Set(['n', 's', 'e', 'w'])
+/**
+ * Compass words, single- and double-letter quadrants alike: OSM spells them out
+ * ("North", "Southeast") while Census abbreviates them ("N", "SE").
+ */
+const DIRECTIONAL_WORDS = new Set([
+  'n',
+  's',
+  'e',
+  'w',
+  'north',
+  'south',
+  'east',
+  'west',
+  'ne',
+  'nw',
+  'se',
+  'sw',
+  'northeast',
+  'northwest',
+  'southeast',
+  'southwest',
+])
+
+/**
+ * Words census abbreviates but that are part of the street name, not a suffix:
+ * "Cam Bajo" and "Camino Bajo" are the same street.
+ */
+const STREET_WORD_ALIASES: Record<string, string> = {
+  cam: 'camino',
+}
 
 /** Census labels carry the postal code; Photon labels carry the full name. */
 const STATE_ABBREVIATIONS = new Set([
@@ -411,17 +454,25 @@ const stateOf = (label: string): string | null => {
   return null
 }
 
-/** "N FOWLER ST" and "Fowler Street" both reduce to "fowler". */
-const normalizeStreetName = (value: string): string =>
-  value
+/**
+ * "N FOWLER ST", "Fowler Street" and "North Fowler Street" reduce to "fowler".
+ * A direction word that is the whole name is kept, so "Avenue E" is "e" and
+ * not the empty string, while "Avenue A" stays "a".
+ */
+const normalizeStreetName = (value: string): string => {
+  const words = value
     .toLowerCase()
     .replace(/[.,]/g, ' ')
     .split(/\s+/)
-    .filter(
-      (word) =>
-        word && !STREET_SUFFIXES.has(word) && !DIRECTIONAL_WORDS.has(word)
-    )
-    .join(' ')
+    .filter(Boolean)
+    .map((word) => STREET_WORD_ALIASES[word] ?? word)
+    .filter((word) => !STREET_SUFFIXES.has(word))
+
+  const named = words.filter((word) => !DIRECTIONAL_WORDS.has(word))
+  if (named.length > 0) return named.join(' ')
+
+  return words[words.length - 1] ?? ''
+}
 
 /** The street part of a label: everything before the first comma. */
 const streetSegment = (label: string): string =>
@@ -474,7 +525,6 @@ export const mergeGeocodeResults = (
   if (!census) return photon.slice(0, limit)
 
   const censusStreet = censusStreetName(census.label)
-
   const censusLocality = localityOf(census.label)
   const censusState = stateOf(census.label)
 
