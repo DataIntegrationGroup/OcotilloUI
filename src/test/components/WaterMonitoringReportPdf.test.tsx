@@ -3,11 +3,11 @@ import { describe, expect, it } from 'vitest'
 import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs'
 import {
   CHEMISTRY_REPORT_DEFAULT_SECTIONS,
-  ChemistryReportPdf,
-} from '@/components/pdf/chemistry/ChemistryReportPdf'
-import type { ChemistryResult } from '@/hooks/useChemistryReportData'
+  WaterMonitoringReportPdf,
+} from '@/components/pdf/chemistry/WaterMonitoringReportPdf'
+import type { ChemistryResult } from '@/hooks/useWaterMonitoringReportData'
 import type { IWell } from '@/interfaces/ocotillo'
-import type { WaterLevelReading } from '@/utils/chemistryReport'
+import type { WaterLevelReading } from '@/utils/waterMonitoringReport'
 import { TEST_STANDARDS } from '../fixtures/regulatoryLimits'
 
 /**
@@ -154,10 +154,10 @@ const makeReading = (
   ...overrides,
 })
 
-describe('ChemistryReportPdf — reviewer comments', () => {
+describe('WaterMonitoringReportPdf — reviewer comments', () => {
   it('names the report and the program the way the bureau does', async () => {
     const text = await renderReportText(
-      <ChemistryReportPdf
+      <WaterMonitoringReportPdf
         standards={TEST_STANDARDS}
         well={makeWell()}
         observations={[makeResult()]}
@@ -165,8 +165,8 @@ describe('ChemistryReportPdf — reviewer comments', () => {
       />
     )
 
-    expect(text).toContain('water quality report')
-    expect(text).not.toContain('annual water quality report')
+    expect(text).toContain('water monitoring report')
+    expect(text).not.toContain('annual water monitoring report')
     expect(dense(text)).toContain(
       dense('aquifer mapping and monitoring program')
     )
@@ -174,7 +174,7 @@ describe('ChemistryReportPdf — reviewer comments', () => {
 
   it('labels well facts in the reader’s terms', async () => {
     const text = await renderReportText(
-      <ChemistryReportPdf
+      <WaterMonitoringReportPdf
         standards={TEST_STANDARDS}
         well={makeWell()}
         observations={[makeResult()]}
@@ -190,7 +190,7 @@ describe('ChemistryReportPdf — reviewer comments', () => {
 
   it('gives an email to write to and no phone number at all', async () => {
     const text = await renderReportText(
-      <ChemistryReportPdf
+      <WaterMonitoringReportPdf
         standards={TEST_STANDARDS}
         well={makeWell()}
         observations={[makeResult()]}
@@ -209,7 +209,7 @@ describe('ChemistryReportPdf — reviewer comments', () => {
 
   it('reports an exceedance without explaining why the constituent is there', async () => {
     const text = await renderReportText(
-      <ChemistryReportPdf
+      <WaterMonitoringReportPdf
         standards={TEST_STANDARDS}
         well={makeWell()}
         observations={[makeResult()]}
@@ -223,7 +223,7 @@ describe('ChemistryReportPdf — reviewer comments', () => {
 
   it('calls a secondary exceedance a drinking water standard', async () => {
     const text = await renderReportText(
-      <ChemistryReportPdf
+      <WaterMonitoringReportPdf
         standards={TEST_STANDARDS}
         well={makeWell()}
         observations={[
@@ -245,7 +245,7 @@ describe('ChemistryReportPdf — reviewer comments', () => {
 
   it('leaves the ion balance out of the glossary', async () => {
     const text = await renderReportText(
-      <ChemistryReportPdf
+      <WaterMonitoringReportPdf
         standards={TEST_STANDARDS}
         well={makeWell()}
         observations={[makeResult()]}
@@ -258,7 +258,7 @@ describe('ChemistryReportPdf — reviewer comments', () => {
 
   it('drops the water level change stat when there is nothing to compare', async () => {
     const text = await renderReportText(
-      <ChemistryReportPdf
+      <WaterMonitoringReportPdf
         standards={TEST_STANDARDS}
         well={makeWell()}
         observations={[makeResult()]}
@@ -273,7 +273,7 @@ describe('ChemistryReportPdf — reviewer comments', () => {
 
   it('keeps the change in the at-a-glance stat, not over the readings', async () => {
     const text = await renderReportText(
-      <ChemistryReportPdf
+      <WaterMonitoringReportPdf
         standards={TEST_STANDARDS}
         well={makeWell()}
         observations={[makeResult()]}
@@ -305,7 +305,7 @@ describe('ChemistryReportPdf — reviewer comments', () => {
 
   it('names no year at all when no water level section is switched on', async () => {
     const pages = await renderReportPages(
-      <ChemistryReportPdf
+      <WaterMonitoringReportPdf
         standards={TEST_STANDARDS}
         well={makeWell()}
         observations={[
@@ -322,7 +322,7 @@ describe('ChemistryReportPdf — reviewer comments', () => {
     // lede, or the running footer.
     expect(report).not.toContain('water levels for 2026')
     expect(report).not.toContain('water level measurements cover')
-    expect(report).not.toContain('water quality report 2026')
+    expect(report).not.toContain('water monitoring report 2026')
     expect(report).not.toContain('water level change')
     expect(report).not.toContain('depth to water')
     // The sample's own date is chemistry, and stays.
@@ -331,7 +331,7 @@ describe('ChemistryReportPdf — reviewer comments', () => {
 
   it('names the year once a water level section is switched on', async () => {
     const pages = await renderReportPages(
-      <ChemistryReportPdf
+      <WaterMonitoringReportPdf
         standards={TEST_STANDARDS}
         well={makeWell()}
         observations={[makeResult()]}
@@ -352,14 +352,14 @@ describe('ChemistryReportPdf — reviewer comments', () => {
 
     expect(report).toContain('water levels for 2026')
     expect(report).toContain('water level measurements cover 2026')
-    expect(report).toContain('water quality report 2026')
+    expect(report).toContain('water monitoring report 2026')
     expect(report).toContain('water level change')
     expect(report).toContain('depth to water')
   })
 
   it('says how many results are on file when none has a standard', async () => {
     const text = await renderReportText(
-      <ChemistryReportPdf
+      <WaterMonitoringReportPdf
         standards={TEST_STANDARDS}
         well={makeWell()}
         observations={[
@@ -378,7 +378,7 @@ describe('ChemistryReportPdf — reviewer comments', () => {
 
   it('still says none has a standard when only hardness is tabled', async () => {
     const text = await renderReportText(
-      <ChemistryReportPdf
+      <WaterMonitoringReportPdf
         standards={TEST_STANDARDS}
         well={makeWell()}
         observations={[
@@ -397,7 +397,7 @@ describe('ChemistryReportPdf — reviewer comments', () => {
 
   it('counts a field reading when it is the only result on file', async () => {
     const text = await renderReportText(
-      <ChemistryReportPdf
+      <WaterMonitoringReportPdf
         standards={TEST_STANDARDS}
         well={makeWell()}
         observations={[
@@ -421,7 +421,7 @@ describe('ChemistryReportPdf — reviewer comments', () => {
 
   it('scopes the year to the water levels, not to the chemistry', async () => {
     const text = await renderReportText(
-      <ChemistryReportPdf
+      <WaterMonitoringReportPdf
         standards={TEST_STANDARDS}
         well={makeWell()}
         // Sampled seven years before the reporting year, and still reported.
@@ -446,7 +446,7 @@ describe('ChemistryReportPdf — reviewer comments', () => {
 
   it('names Weaver under the QR code, so the destination is not a guess', async () => {
     const text = await renderReportText(
-      <ChemistryReportPdf
+      <WaterMonitoringReportPdf
         standards={TEST_STANDARDS}
         well={makeWell()}
         observations={[makeResult()]}
@@ -462,7 +462,7 @@ describe('ChemistryReportPdf — reviewer comments', () => {
 
   it('counts a persistent exceedance once, not once per sample', async () => {
     const text = await renderReportText(
-      <ChemistryReportPdf
+      <WaterMonitoringReportPdf
         standards={TEST_STANDARDS}
         well={makeWell()}
         observations={[
@@ -492,7 +492,7 @@ describe('ChemistryReportPdf — reviewer comments', () => {
 
   it('stops reporting a parameter that has since come back under its limit', async () => {
     const text = await renderReportText(
-      <ChemistryReportPdf
+      <WaterMonitoringReportPdf
         standards={TEST_STANDARDS}
         well={makeWell()}
         observations={[
@@ -521,7 +521,7 @@ describe('ChemistryReportPdf — reviewer comments', () => {
 
   it('gives the MCL and the SMCL a column each, filled only where they apply', async () => {
     const text = await renderReportText(
-      <ChemistryReportPdf
+      <WaterMonitoringReportPdf
         standards={TEST_STANDARDS}
         well={makeWell()}
         observations={[
@@ -540,7 +540,7 @@ describe('ChemistryReportPdf — reviewer comments', () => {
 
   it('plots each result against its own limit and nothing else', async () => {
     const text = await renderReportText(
-      <ChemistryReportPdf
+      <WaterMonitoringReportPdf
         standards={TEST_STANDARDS}
         well={makeWell()}
         observations={[
@@ -565,7 +565,7 @@ describe('ChemistryReportPdf — reviewer comments', () => {
 
   it('starts the chemistry table on a page of its own', async () => {
     const pages = await renderReportPages(
-      <ChemistryReportPdf
+      <WaterMonitoringReportPdf
         standards={TEST_STANDARDS}
         well={makeWell()}
         observations={[makeResult()]}
@@ -589,7 +589,7 @@ describe('ChemistryReportPdf — reviewer comments', () => {
 
   it('puts no date over the chemistry heading', async () => {
     const text = await renderReportText(
-      <ChemistryReportPdf
+      <WaterMonitoringReportPdf
         standards={TEST_STANDARDS}
         well={makeWell()}
         observations={[
@@ -621,7 +621,7 @@ describe('ChemistryReportPdf — reviewer comments', () => {
 
   it('leaves a clean exceedance count to speak for itself', async () => {
     const text = await renderReportText(
-      <ChemistryReportPdf
+      <WaterMonitoringReportPdf
         standards={TEST_STANDARDS}
         well={makeWell()}
         observations={[
@@ -644,7 +644,7 @@ describe('ChemistryReportPdf — reviewer comments', () => {
 
   it('makes no claim about the parameters the table leaves out', async () => {
     const text = await renderReportText(
-      <ChemistryReportPdf
+      <WaterMonitoringReportPdf
         standards={TEST_STANDARDS}
         well={makeWell()}
         observations={[
@@ -665,7 +665,7 @@ describe('ChemistryReportPdf — reviewer comments', () => {
 
   it('leaves the comparison blank for a parameter with no standard', async () => {
     const text = await renderReportText(
-      <ChemistryReportPdf
+      <WaterMonitoringReportPdf
         standards={TEST_STANDARDS}
         well={makeWell()}
         observations={[
@@ -686,7 +686,7 @@ describe('ChemistryReportPdf — reviewer comments', () => {
 
   it('keeps a long stat value on one line instead of stranding its unit', async () => {
     const runs = await renderReportRuns(
-      <ChemistryReportPdf
+      <WaterMonitoringReportPdf
         standards={TEST_STANDARDS}
         well={makeWell()}
         observations={[makeResult()]}
@@ -729,7 +729,7 @@ describe('ChemistryReportPdf — reviewer comments', () => {
 
   it('says a well fact is not on file rather than printing a dash', async () => {
     const text = await renderReportText(
-      <ChemistryReportPdf
+      <WaterMonitoringReportPdf
         standards={TEST_STANDARDS}
         well={makeWell({
           well_depth: null,
@@ -749,7 +749,7 @@ describe('ChemistryReportPdf — reviewer comments', () => {
   })
 })
 
-describe('ChemistryReportPdf — BDMS-1440 corrections', () => {
+describe('WaterMonitoringReportPdf — BDMS-1440 corrections', () => {
   const grouped = [
     // Two results the same day, none over a limit, so the only place the date
     // can appear in the table is its group heading.
@@ -778,7 +778,7 @@ describe('ChemistryReportPdf — BDMS-1440 corrections', () => {
 
   it('states each sample date once, as a heading over its results', async () => {
     const runs = await renderReportRuns(
-      <ChemistryReportPdf
+      <WaterMonitoringReportPdf
         standards={TEST_STANDARDS}
         well={makeWell()}
         observations={grouped}
@@ -798,7 +798,7 @@ describe('ChemistryReportPdf — BDMS-1440 corrections', () => {
 
   it('no longer carries a Sampled column, which the grouping makes redundant', async () => {
     const runs = await renderReportRuns(
-      <ChemistryReportPdf
+      <WaterMonitoringReportPdf
         standards={TEST_STANDARDS}
         well={makeWell()}
         observations={grouped}
@@ -811,7 +811,7 @@ describe('ChemistryReportPdf — BDMS-1440 corrections', () => {
 
   it('names the comparison column for what it shows', async () => {
     const text = await renderReportText(
-      <ChemistryReportPdf
+      <WaterMonitoringReportPdf
         standards={TEST_STANDARDS}
         well={makeWell()}
         observations={grouped}
@@ -825,7 +825,7 @@ describe('ChemistryReportPdf — BDMS-1440 corrections', () => {
 
   it('words the status of a result the way the reviewers asked', async () => {
     const text = await renderReportText(
-      <ChemistryReportPdf
+      <WaterMonitoringReportPdf
         standards={TEST_STANDARDS}
         well={makeWell()}
         observations={[
@@ -845,7 +845,7 @@ describe('ChemistryReportPdf — BDMS-1440 corrections', () => {
 
   it('says the limits are the EPA’s and are only guidance', async () => {
     const text = await renderReportText(
-      <ChemistryReportPdf
+      <WaterMonitoringReportPdf
         standards={TEST_STANDARDS}
         well={makeWell()}
         observations={grouped}
@@ -861,7 +861,7 @@ describe('ChemistryReportPdf — BDMS-1440 corrections', () => {
 
   it('leaves the disclaimer off when no limits are compared', async () => {
     const text = await renderReportText(
-      <ChemistryReportPdf
+      <WaterMonitoringReportPdf
         standards={TEST_STANDARDS}
         well={makeWell()}
         observations={grouped}
@@ -878,7 +878,7 @@ describe('ChemistryReportPdf — BDMS-1440 corrections', () => {
 
   it('closes page one with How to read this report', async () => {
     const pages = await renderReportPages(
-      <ChemistryReportPdf
+      <WaterMonitoringReportPdf
         standards={TEST_STANDARDS}
         well={makeWell()}
         observations={grouped}
@@ -900,7 +900,7 @@ describe('ChemistryReportPdf — BDMS-1440 corrections', () => {
 
   it('keeps the guide on page one beside several exceedance callouts', async () => {
     const pages = await renderReportPages(
-      <ChemistryReportPdf
+      <WaterMonitoringReportPdf
         standards={TEST_STANDARDS}
         well={makeWell({
           well_casing_depth: 360,
@@ -942,7 +942,7 @@ describe('ChemistryReportPdf — BDMS-1440 corrections', () => {
 
   it('lists every well information field, without the county', async () => {
     const text = await renderReportText(
-      <ChemistryReportPdf
+      <WaterMonitoringReportPdf
         standards={TEST_STANDARDS}
         well={makeWell({ well_depth_source: 'Driller log' } as Partial<IWell>)}
         observations={grouped}
@@ -974,7 +974,7 @@ describe('ChemistryReportPdf — BDMS-1440 corrections', () => {
 
   it('footnotes the EPA source of the exceedance stats', async () => {
     const pages = await renderReportPages(
-      <ChemistryReportPdf
+      <WaterMonitoringReportPdf
         standards={TEST_STANDARDS}
         well={makeWell()}
         observations={grouped}
@@ -993,7 +993,7 @@ describe('ChemistryReportPdf — BDMS-1440 corrections', () => {
 
   it('describes the MCL and SMCL in the EPA’s terms, with a Disclaimer', async () => {
     const text = await renderReportText(
-      <ChemistryReportPdf
+      <WaterMonitoringReportPdf
         standards={TEST_STANDARDS}
         well={makeWell()}
         observations={grouped}
@@ -1012,7 +1012,7 @@ describe('ChemistryReportPdf — BDMS-1440 corrections', () => {
 
   it('still starts the chemistry table on its own page without the guide', async () => {
     const pages = await renderReportPages(
-      <ChemistryReportPdf
+      <WaterMonitoringReportPdf
         standards={TEST_STANDARDS}
         well={makeWell()}
         observations={grouped}
@@ -1034,7 +1034,7 @@ describe('ChemistryReportPdf — BDMS-1440 corrections', () => {
 
   it('keeps the guide in the report when there is no chemistry table', async () => {
     const text = await renderReportText(
-      <ChemistryReportPdf
+      <WaterMonitoringReportPdf
         standards={TEST_STANDARDS}
         well={makeWell()}
         observations={grouped}

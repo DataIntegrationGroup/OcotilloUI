@@ -8,7 +8,7 @@ import {
   fetchContinuousWaterLevels,
   fetchDrinkingWaterStandards,
   fetchReportWaterLevels,
-} from './chemistryReportFetchers'
+} from './waterMonitoringReportFetchers'
 
 /** Which legacy chemistry table a result came from. */
 export type ChemistryResultKind =
@@ -48,7 +48,7 @@ const REPORT_STALE_TIME = 5 * 60 * 1000
  * summary. Both come through the same fetchers the well details page uses, so
  * a report reads the same wherever it is made.
  */
-export const useChemistryReportData = ({
+export const useWaterMonitoringReportData = ({
   thingId,
   year,
 }: {

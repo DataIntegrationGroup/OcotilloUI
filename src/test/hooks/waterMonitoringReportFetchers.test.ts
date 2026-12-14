@@ -8,7 +8,7 @@ import {
   REGULATORY_LIMIT_RESOURCE,
   TRANSDUCER_RESOURCE,
   WATER_LEVEL_RESOURCE,
-} from '@/hooks/chemistryReportFetchers'
+} from '@/hooks/waterMonitoringReportFetchers'
 import { regulatoryLimit } from '../fixtures/regulatoryLimits'
 
 const getList = vi.fn()

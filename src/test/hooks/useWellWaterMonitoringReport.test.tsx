@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ChemistryResult } from '@/hooks/useChemistryReportData'
+import type { ChemistryResult } from '@/hooks/useWaterMonitoringReportData'
 
 const mockedUseList = vi.fn()
 const mockedGetList = vi.fn()
@@ -17,7 +17,7 @@ vi.mock('@refinedev/core', async () => {
   }
 })
 
-import { useWellChemistryReport } from '@/hooks/useWellChemistryReport'
+import { useWellWaterMonitoringReport } from '@/hooks/useWellWaterMonitoringReport'
 
 const observation = (
   id: number,
@@ -56,14 +56,14 @@ const reading = (observation_datetime: string) => ({
   depth_to_water_bgs: 208.4,
 })
 
-describe('useWellChemistryReport', () => {
+describe('useWellWaterMonitoringReport', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mockLists()
   })
 
   it('asks for only the newest sample, newest first', () => {
-    renderHook(() => useWellChemistryReport({ thingId: 7834 }))
+    renderHook(() => useWellWaterMonitoringReport({ thingId: 7834 }))
 
     expect(mockedUseList).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -77,7 +77,7 @@ describe('useWellChemistryReport', () => {
   })
 
   it('asks for the newest water level reading too', () => {
-    renderHook(() => useWellChemistryReport({ thingId: 7834 }))
+    renderHook(() => useWellWaterMonitoringReport({ thingId: 7834 }))
 
     expect(mockedUseList).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -90,7 +90,7 @@ describe('useWellChemistryReport', () => {
   })
 
   it('stays idle until the report is on offer', () => {
-    renderHook(() => useWellChemistryReport({ thingId: 7834, enabled: false }))
+    renderHook(() => useWellWaterMonitoringReport({ thingId: 7834, enabled: false }))
 
     expect(mockedUseList).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -109,7 +109,7 @@ describe('useWellChemistryReport', () => {
     })
 
     const { result } = renderHook(() =>
-      useWellChemistryReport({ thingId: 7834 })
+      useWellWaterMonitoringReport({ thingId: 7834 })
     )
 
     expect(result.current.reportYear).toBe(2026)
@@ -127,7 +127,7 @@ describe('useWellChemistryReport', () => {
     })
 
     const { result } = renderHook(() =>
-      useWellChemistryReport({ thingId: 7834 })
+      useWellWaterMonitoringReport({ thingId: 7834 })
     )
 
     expect(result.current.reportYear).toBe(new Date().getFullYear())
@@ -137,7 +137,7 @@ describe('useWellChemistryReport', () => {
 
   it('reports no chemistry when the well has never been sampled', () => {
     const { result } = renderHook(() =>
-      useWellChemistryReport({ thingId: 7834 })
+      useWellWaterMonitoringReport({ thingId: 7834 })
     )
 
     expect(result.current.latestSampledYear).toBeNull()
@@ -154,7 +154,7 @@ describe('useWellChemistryReport', () => {
     })
 
     const { result } = renderHook(() =>
-      useWellChemistryReport({ thingId: 7834 })
+      useWellWaterMonitoringReport({ thingId: 7834 })
     )
     const observations = await result.current.fetchObservations()
 
@@ -185,7 +185,7 @@ describe('useWellChemistryReport', () => {
       })
 
     const { result } = renderHook(() =>
-      useWellChemistryReport({ thingId: 7834 })
+      useWellWaterMonitoringReport({ thingId: 7834 })
     )
     const observations = await result.current.fetchObservations()
 
@@ -198,7 +198,7 @@ describe('useWellChemistryReport', () => {
     mockedGetList.mockResolvedValue({ data: [], total: 99 })
 
     const { result } = renderHook(() =>
-      useWellChemistryReport({ thingId: 7834 })
+      useWellWaterMonitoringReport({ thingId: 7834 })
     )
     const observations = await result.current.fetchObservations()
 

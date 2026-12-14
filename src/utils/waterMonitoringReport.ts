@@ -7,7 +7,7 @@ import {
 import type {
   ChemistryResult,
   ChemistryResultKind,
-} from '@/hooks/useChemistryReportData'
+} from '@/hooks/useWaterMonitoringReportData'
 import type { IWell } from '@/interfaces/ocotillo'
 
 export type ChemistryResultRow = {
@@ -188,8 +188,8 @@ export const summarizeChemistry = (
 }
 
 /**
- * `WL-1187 Vigil Ranch Well` → `chemistry-report-WL-1187-2026.pdf`, or
- * `chemistry-report-WL-1187.pdf` when the report carries no year.
+ * `WL-1187 Vigil Ranch Well` → `water-monitoring-report-WL-1187-2026.pdf`, or
+ * `water-monitoring-report-WL-1187.pdf` when the report carries no year.
  *
  * The year is the water levels' and is dropped with them: a file named for a
  * year whose only year-scoped section was switched off would sort and read as
@@ -203,7 +203,7 @@ export const buildChemistryReportFilename = (
     .trim()
     .replace(/\s+/g, '-')
     .replace(/[^A-Za-z0-9._-]/g, '')
-  return `chemistry-report-${slug}${year == null ? '' : `-${year}`}.pdf`
+  return `water-monitoring-report-${slug}${year == null ? '' : `-${year}`}.pdf`
 }
 
 /**

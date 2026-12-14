@@ -14,8 +14,8 @@ import {
   toWaterLevelReadings,
   type WaterLevelObservation,
   type WaterLevelReading,
-} from '@/utils/chemistryReport'
-import type { ChemistryResult } from './useChemistryReportData'
+} from '@/utils/waterMonitoringReport'
+import type { ChemistryResult } from './useWaterMonitoringReportData'
 
 /**
  * The data behind one chemistry report, fetched the same way whichever page

@@ -337,7 +337,7 @@ const ocotillo = [
     name: 'chemistry-report',
     list: '/ocotillo/chemistry-report',
     meta: {
-      label: 'Chemistry Reports',
+      label: 'Water Monitoring Reports',
       icon: <ScienceOutlined />,
     },
   },

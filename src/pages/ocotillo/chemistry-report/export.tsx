@@ -12,16 +12,16 @@ import { PDFViewer } from '@react-pdf/renderer'
 import { useOne } from '@refinedev/core'
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router'
-import { ChemistryReportDownloadButton } from '@/components/Button'
+import { WaterMonitoringReportDownloadButton } from '@/components/Button'
 import { OcotilloPageTitle } from '@/components/OcotilloPageHeader'
 import {
   CHEMISTRY_REPORT_DEFAULT_SECTIONS,
   CHEMISTRY_REPORT_SECTION_LABELS,
-  ChemistryReportPdf,
+  WaterMonitoringReportPdf,
   type ChemistryReportSections,
   buildWeaverQrDataUrl,
 } from '@/components/pdf/chemistry'
-import { useChemistryReportData } from '@/hooks'
+import { useWaterMonitoringReportData } from '@/hooks'
 import type { IWell } from '@/interfaces/ocotillo'
 
 const parseYearParam = (value: string | null): number | undefined => {
@@ -65,7 +65,7 @@ export const ChemistryReportExport = () => {
     continuous,
     isLoading,
     isError,
-  } = useChemistryReportData({ thingId: linkedThingId ?? undefined, year })
+  } = useWaterMonitoringReportData({ thingId: linkedThingId ?? undefined, year })
 
   const toggleSection = (key: keyof ChemistryReportSections) =>
     setSections((previous) => ({ ...previous, [key]: !previous[key] }))
@@ -90,10 +90,10 @@ export const ChemistryReportExport = () => {
     <Box>
       <OcotilloPageTitle
         title={
-          wellLabel ? `Chemistry Report — ${wellLabel}` : 'Chemistry Report'
+          wellLabel ? `Water Monitoring Report — ${wellLabel}` : 'Water Monitoring Report'
         }
       >
-        <ChemistryReportDownloadButton
+        <WaterMonitoringReportDownloadButton
           well={well}
           contacts={contacts}
           observations={observations}
@@ -107,7 +107,7 @@ export const ChemistryReportExport = () => {
       </OcotilloPageTitle>
 
       <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-        {`An owner-facing water quality report: the well's whole chemistry record, with water level measurements for ${year}. Multi-well runs, delivery, and scheduling are not implemented yet.`}
+        {`An owner-facing water monitoring report: the well's whole chemistry record, with water level measurements for ${year}. Multi-well runs, delivery, and scheduling are not implemented yet.`}
       </Typography>
 
       <Paper variant="outlined" sx={{ p: 2, mb: 2 }}>
@@ -174,7 +174,7 @@ export const ChemistryReportExport = () => {
             }}
           >
             <Typography color="text.secondary" align="center">
-              Open a well, then choose Chemistry report from its PDF menu to
+              Open a well, then choose Water Monitoring Report from its PDF menu to
               preview it here.
             </Typography>
           </Paper>
@@ -182,7 +182,7 @@ export const ChemistryReportExport = () => {
           <Skeleton variant="rectangular" height="100%" />
         ) : (
           <PDFViewer width="100%" height="100%" showToolbar>
-            <ChemistryReportPdf
+            <WaterMonitoringReportPdf
               well={well}
               contacts={contacts}
               observations={observations}

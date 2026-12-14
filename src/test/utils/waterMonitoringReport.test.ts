@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { compareToStandard } from '@/constants/drinkingWaterStandards'
-import type { ChemistryResult } from '@/hooks/useChemistryReportData'
+import type { ChemistryResult } from '@/hooks/useWaterMonitoringReportData'
 import {
   buildChemistryReportFilename,
   chemistryReportYearOf,
@@ -16,7 +16,7 @@ import {
   summarizeContinuousWaterLevels,
   toWaterLevelReadings,
   waterLevelChangeFt,
-} from '@/utils/chemistryReport'
+} from '@/utils/waterMonitoringReport'
 import { TEST_STANDARDS } from '../fixtures/regulatoryLimits'
 
 const observation = (
@@ -191,12 +191,12 @@ describe('buildChemistryReportFilename', () => {
   it('slugifies the well name', () => {
     expect(
       buildChemistryReportFilename({ id: 1187, name: 'WL-1187' }, 2026)
-    ).toBe('chemistry-report-WL-1187-2026.pdf')
+    ).toBe('water-monitoring-report-WL-1187-2026.pdf')
   })
 
   it('falls back to the id when the well has no name', () => {
     expect(buildChemistryReportFilename(undefined, 2026)).toBe(
-      'chemistry-report-well-unknown-2026.pdf'
+      'water-monitoring-report-well-unknown-2026.pdf'
     )
   })
 
@@ -205,7 +205,7 @@ describe('buildChemistryReportFilename', () => {
     // the chemistry inside belonged to it.
     expect(
       buildChemistryReportFilename({ id: 1187, name: 'WL-1187' }, null)
-    ).toBe('chemistry-report-WL-1187.pdf')
+    ).toBe('water-monitoring-report-WL-1187.pdf')
   })
 })
 
