@@ -6,6 +6,7 @@
  *   node scripts/fcn-diff.mjs <beforeDir> <afterDir>     (npm run test:pdf-diff -- …)
  *
  * For every <fixture>-<dpi>.pdf in <beforeDir>:
+ *   - any <fixture>-<dpi>.pdf present only in <afterDir> fails as EXTRA;
  *   - page count must match (pdfinfo);
  *   - raster: each page through `pdftoppm -r <dpi> -gray` (PGM), byte-identical;
  *   - geometry: `pdftotext -bbox-layout` word boxes, same words in the same
@@ -99,6 +100,10 @@ if (pdfs.length === 0) {
   console.error(`no <fixture>-<dpi>.pdf files in ${beforeDir}`)
   process.exit(2)
 }
+const beforeSet = new Set(pdfs)
+const afterOnly = readdirSync(afterDir)
+  .filter((f) => /-(\d+)\.pdf$/.test(f) && !beforeSet.has(f))
+  .sort()
 
 if (textMode) {
   // --text mode: compare extracted page text instead of pixels. Same file
@@ -108,6 +113,11 @@ if (textMode) {
   const tmp = mkdtempSync(path.join(os.tmpdir(), 'fcn-text-'))
   let failures = 0
   try {
+    for (const file of afterOnly) {
+      console.log(`=== ${file}`)
+      console.log('EXTRA in after-dir')
+      failures++
+    }
     for (const file of pdfs) {
       const before = path.join(beforeDir, file)
       const after = path.join(afterDir, file)
@@ -193,6 +203,11 @@ for (const file of pdfs) {
       `words ${g.words}${g.textMismatch ? ' TEXT≠' : ''} · Δ>${TOLERANCE_PT}pt ${g.deltas} · maxΔ ${g.maxDelta.toFixed(3)}`,
     ])
   }
+}
+
+for (const file of afterOnly) {
+  rows.push([file, '-', 'EXTRA in after', '', ''])
+  failures++
 }
 
 const widths = [0, 1, 2, 3].map((c) => Math.max(...rows.map((r) => String(r[c]).length)))
