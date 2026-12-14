@@ -44,7 +44,7 @@ vi.mock('@react-pdf/renderer', () => ({
 vi.mock('@/components', () => ({ WellPDF: () => null }))
 
 vi.mock('@/components/pdf/chemistry', () => ({
-  downloadChemistryReport: (args: unknown) =>
+  downloadWaterMonitoringReport: (args: unknown) =>
     mockedDownloadChemistryReport(args),
   // The component reads the default sections to decide whether the logger
   // summary is worth fetching, so the mock has to carry them.
@@ -56,7 +56,7 @@ vi.mock('@/components/pdf/chemistry', () => ({
 
 vi.mock('@/hooks', () => ({
   useAccessCapabilities: () => mockedUseAccessCapabilities(),
-  useWellChemistryReport: (args: unknown) => mockedUseWellChemistryReport(args),
+  useWellWaterMonitoringReport: (args: unknown) => mockedUseWellChemistryReport(args),
 }))
 
 // The report-type select stands in for the Radix one: this exercises the
@@ -134,7 +134,7 @@ describe('WellPDFActionsButton report type select', () => {
     URL.revokeObjectURL = vi.fn()
     mockedToBlob.mockResolvedValue(new Blob())
     mockedDownloadChemistryReport.mockResolvedValue(
-      'chemistry-report-SA-0231-2024.pdf'
+      'water-monitoring-report-SA-0231-2024.pdf'
     )
     mockedFetchObservations.mockResolvedValue([{ id: 'maj-1' }])
     mockedFetchStandards.mockResolvedValue(STANDARDS)
@@ -166,7 +166,7 @@ describe('WellPDFActionsButton report type select', () => {
     const options = within(reportTypeSelect()).getAllByRole('option')
     expect(options.map((option) => option.textContent)).toEqual([
       'Field sheet',
-      'Chemistry report',
+      'Water Monitoring Report',
     ])
     expect(reportTypeSelect()).toHaveValue('field-sheet')
   })
@@ -311,7 +311,7 @@ describe('WellPDFActionsButton report type select', () => {
     )
     expect(chemistryOption).toBeDisabled()
     expect(chemistryOption).toHaveTextContent(
-      'Chemistry report — no chemistry data'
+      'Water Monitoring Report — no chemistry data'
     )
 
     // Selecting it anyway falls back rather than acting on a report that is
@@ -346,7 +346,7 @@ describe('WellPDFActionsButton report type select', () => {
       'option'
     )
     expect(chemistryOption).toBeEnabled()
-    expect(chemistryOption).toHaveTextContent('Chemistry report')
+    expect(chemistryOption).toHaveTextContent('Water Monitoring Report')
   })
 
   it('holds the actions back only while the reporting year is unknown', () => {

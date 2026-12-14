@@ -4,7 +4,7 @@ import { Image, Page, Text, View } from '@react-pdf/renderer'
 import nmbgmrLogo from '@/img/NMBGMR.png?inline'
 import { Fragment, useMemo } from 'react'
 import type { DrinkingWaterStandards } from '@/constants/drinkingWaterStandards'
-import type { ChemistryResult } from '@/hooks/useChemistryReportData'
+import type { ChemistryResult } from '@/hooks/useWaterMonitoringReportData'
 import type { IContact, IWell } from '@/interfaces/ocotillo'
 import {
   type ChemistryResultRow,
@@ -25,7 +25,7 @@ import {
   summarizeChemistry,
   type WaterLevelReading,
   waterLevelChangeFt,
-} from '@/utils/chemistryReport'
+} from '@/utils/waterMonitoringReport'
 import { formatContactAddress } from '@/utils/FormatAddress'
 import { OcotilloDocument } from '../OcotilloDocument'
 import { CHEM_REPORT_COLORS as c, chemReportStyles as s } from './styles'
@@ -66,7 +66,7 @@ export const CHEMISTRY_REPORT_SECTION_LABELS: Record<
   howToRead: 'How to read this report',
 }
 
-type ChemistryReportPdfProps = {
+type WaterMonitoringReportPdfProps = {
   well?: IWell
   contacts?: readonly IContact[]
   observations: readonly ChemistryResult[]
@@ -711,7 +711,7 @@ const GLOSSARY_RIGHT = [
   },
 ]
 
-export const ChemistryReportPdf = ({
+export const WaterMonitoringReportPdf = ({
   well,
   contacts = [],
   observations,
@@ -721,7 +721,7 @@ export const ChemistryReportPdf = ({
   year,
   sections = CHEMISTRY_REPORT_DEFAULT_SECTIONS,
   qrCodeDataUrl,
-}: ChemistryReportPdfProps) => {
+}: WaterMonitoringReportPdfProps) => {
   const summary = useMemo(
     () => summarizeChemistry(observations, standards),
     [observations, standards]
@@ -905,10 +905,10 @@ export const ChemistryReportPdf = ({
     <OcotilloDocument
       title={
         showsWaterLevels
-          ? `Water Quality Report — ${wellLabel} — ${year}`
-          : `Water Quality Report — ${wellLabel}`
+          ? `Water Monitoring Report — ${wellLabel} — ${year}`
+          : `Water Monitoring Report — ${wellLabel}`
       }
-      subject="Water Quality Report"
+      subject="Water Monitoring Report"
     >
       <Page size="LETTER" style={s.page}>
         {/* ---- Masthead ---- */}
@@ -919,7 +919,7 @@ export const ChemistryReportPdf = ({
               New Mexico Bureau of Geology &amp; Mineral Resources · Aquifer
               Mapping and Monitoring Program
             </Text>
-            <Text style={s.reportTitle}>Water Quality Report</Text>
+            <Text style={s.reportTitle}>Water Monitoring Report</Text>
             <Text style={s.reportSubtitle}>
               {showsWaterLevels
                 ? `Water levels for ${year}  ·  Well `
@@ -1301,7 +1301,7 @@ export const ChemistryReportPdf = ({
           <Text
             style={s.footerText}
             render={({ pageNumber, totalPages }) =>
-              `${wellLabel} · Water Quality Report${showsWaterLevels ? ` ${year}` : ''} · Page ${pageNumber} of ${totalPages}`
+              `${wellLabel} · Water Monitoring Report${showsWaterLevels ? ` ${year}` : ''} · Page ${pageNumber} of ${totalPages}`
             }
           />
         </View>

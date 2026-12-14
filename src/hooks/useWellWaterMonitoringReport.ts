@@ -3,7 +3,7 @@ import { useCallback, useMemo } from 'react'
 import {
   chemistryReportYearOf,
   type WaterLevelObservation,
-} from '@/utils/chemistryReport'
+} from '@/utils/waterMonitoringReport'
 import {
   CHEMISTRY_RESOURCE,
   fetchAllChemistry,
@@ -11,8 +11,8 @@ import {
   fetchDrinkingWaterStandards,
   fetchReportWaterLevels,
   WATER_LEVEL_RESOURCE,
-} from './chemistryReportFetchers'
-import type { ChemistryResult } from './useChemistryReportData'
+} from './waterMonitoringReportFetchers'
+import type { ChemistryResult } from './useWaterMonitoringReportData'
 
 /**
  * What a well's report should cover, and a way to pull it.
@@ -35,7 +35,7 @@ import type { ChemistryResult } from './useChemistryReportData'
  * The data itself is left until one of the fetchers is called, since most
  * visits to a well page are not after a chemistry report.
  */
-export const useWellChemistryReport = ({
+export const useWellWaterMonitoringReport = ({
   thingId,
   enabled = true,
 }: {

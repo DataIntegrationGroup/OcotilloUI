@@ -3,18 +3,18 @@ import { DownloadIcon } from 'lucide-react'
 import { useState } from 'react'
 import {
   type ChemistryReportSections,
-  downloadChemistryReport,
+  downloadWaterMonitoringReport,
 } from '@/components/pdf/chemistry'
 import { Button } from '@/components/ui/button'
 import type { DrinkingWaterStandards } from '@/constants/drinkingWaterStandards'
-import type { ChemistryResult } from '@/hooks/useChemistryReportData'
+import type { ChemistryResult } from '@/hooks/useWaterMonitoringReportData'
 import type { IContact, IWell } from '@/interfaces/ocotillo'
 import type {
   ContinuousWaterLevelSummary,
   WaterLevelReading,
-} from '@/utils/chemistryReport'
+} from '@/utils/waterMonitoringReport'
 
-export const ChemistryReportDownloadButton = ({
+export const WaterMonitoringReportDownloadButton = ({
   well,
   contacts,
   observations,
@@ -43,7 +43,7 @@ export const ChemistryReportDownloadButton = ({
 
     try {
       setIsGenerating(true)
-      const filename = await downloadChemistryReport({
+      const filename = await downloadWaterMonitoringReport({
         well,
         contacts,
         observations,
@@ -55,14 +55,14 @@ export const ChemistryReportDownloadButton = ({
       })
 
       notify?.({
-        message: 'Chemistry report generated',
+        message: 'Water Monitoring Report generated',
         type: 'success',
         description: filename,
       })
     } catch (error) {
       console.error(error)
       notify?.({
-        message: 'Chemistry report generation failed',
+        message: 'Water Monitoring Report generation failed',
         type: 'error',
       })
     } finally {

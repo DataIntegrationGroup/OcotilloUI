@@ -1,24 +1,24 @@
 import { pdf } from '@react-pdf/renderer'
 import type { DrinkingWaterStandards } from '@/constants/drinkingWaterStandards'
-import type { ChemistryResult } from '@/hooks/useChemistryReportData'
+import type { ChemistryResult } from '@/hooks/useWaterMonitoringReportData'
 import type { IContact, IWell } from '@/interfaces/ocotillo'
 import {
   buildChemistryReportFilename,
   type ContinuousWaterLevelSummary,
   type WaterLevelReading,
-} from '@/utils/chemistryReport'
+} from '@/utils/waterMonitoringReport'
 import {
   CHEMISTRY_REPORT_DEFAULT_SECTIONS,
-  ChemistryReportPdf,
+  WaterMonitoringReportPdf,
   type ChemistryReportSections,
-} from './ChemistryReportPdf'
+} from './WaterMonitoringReportPdf'
 import { buildWeaverQrDataUrl } from './wellQrCode'
 
 /**
  * Renders the report and hands it to the browser as a download. Returns the
  * filename so the caller can name it in a notification.
  */
-export const downloadChemistryReport = async ({
+export const downloadWaterMonitoringReport = async ({
   well,
   contacts,
   observations,
@@ -47,7 +47,7 @@ export const downloadChemistryReport = async ({
   const qrCodeDataUrl = await buildWeaverQrDataUrl(well.name)
 
   const blob = await pdf(
-    <ChemistryReportPdf
+    <WaterMonitoringReportPdf
       well={well}
       contacts={contacts}
       observations={observations}
