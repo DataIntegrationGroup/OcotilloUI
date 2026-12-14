@@ -168,14 +168,15 @@ export const normalizePhotonFeatures = (
           center: [center[0], center[1]] as [number, number],
           ...(bbox ? { bbox } : {}),
           source: 'photon' as const,
-          // Precision by what the row is, not just Photon's raw type: a house
-          // number at the head of the label means an address, a street row means
-          // a street, and anything else (city, county, POI without a number) is
-          // a place.
+          // Precision by what the row is, not by the label's first character:
+          // "87801, New Mexico" and "7-Eleven" both begin with a digit without
+          // being addresses, so a house number in Photon's own payload is the
+          // only proof of one. A street row is a street; anything else without
+          // a house number is a place.
           precision:
             properties?.type === 'street'
               ? ('street' as const)
-              : startsWithHouseNumber(label)
+              : properties?.housenumber
                 ? ('address' as const)
                 : ('place' as const),
         },
@@ -326,6 +327,90 @@ const STREET_SUFFIXES = new Set([
 
 const DIRECTIONAL_WORDS = new Set(['n', 's', 'e', 'w'])
 
+/** Census labels carry the postal code; Photon labels carry the full name. */
+const STATE_ABBREVIATIONS = new Set([
+  'AL', 'AK', 'AZ', 'AR', 'CA', 'CO', 'CT', 'DE', 'DC', 'FL', 'GA', 'HI',
+  'ID', 'IL', 'IN', 'IA', 'KS', 'KY', 'LA', 'ME', 'MD', 'MA', 'MI', 'MN',
+  'MS', 'MO', 'MT', 'NE', 'NV', 'NH', 'NJ', 'NM', 'NY', 'NC', 'ND', 'OH',
+  'OK', 'OR', 'PA', 'RI', 'SC', 'SD', 'TN', 'TX', 'UT', 'VT', 'VA', 'WA',
+  'WV', 'WI', 'WY',
+])
+
+const STATE_NAMES: Record<string, string> = {
+  alabama: 'AL',
+  alaska: 'AK',
+  arizona: 'AZ',
+  arkansas: 'AR',
+  california: 'CA',
+  colorado: 'CO',
+  connecticut: 'CT',
+  delaware: 'DE',
+  'district of columbia': 'DC',
+  florida: 'FL',
+  georgia: 'GA',
+  hawaii: 'HI',
+  idaho: 'ID',
+  illinois: 'IL',
+  indiana: 'IN',
+  iowa: 'IA',
+  kansas: 'KS',
+  kentucky: 'KY',
+  louisiana: 'LA',
+  maine: 'ME',
+  maryland: 'MD',
+  massachusetts: 'MA',
+  michigan: 'MI',
+  minnesota: 'MN',
+  mississippi: 'MS',
+  missouri: 'MO',
+  montana: 'MT',
+  nebraska: 'NE',
+  nevada: 'NV',
+  'new hampshire': 'NH',
+  'new jersey': 'NJ',
+  'new mexico': 'NM',
+  'new york': 'NY',
+  'north carolina': 'NC',
+  'north dakota': 'ND',
+  ohio: 'OH',
+  oklahoma: 'OK',
+  oregon: 'OR',
+  pennsylvania: 'PA',
+  'rhode island': 'RI',
+  'south carolina': 'SC',
+  'south dakota': 'SD',
+  tennessee: 'TN',
+  texas: 'TX',
+  utah: 'UT',
+  vermont: 'VT',
+  virginia: 'VA',
+  washington: 'WA',
+  'west virginia': 'WV',
+  wisconsin: 'WI',
+  wyoming: 'WY',
+}
+
+/**
+ * The state a label names, as a two-letter code, or null. Scanned from the end
+ * because a city called Washington or Las Vegas appears earlier in the label
+ * than the state that contains it.
+ */
+const stateOf = (label: string): string | null => {
+  const parts = label
+    .split(',')
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .reverse()
+
+  for (const part of parts) {
+    if (part.length === 2 && STATE_ABBREVIATIONS.has(part)) return part
+    const name = STATE_NAMES[part.toLowerCase()]
+    if (name) return name
+  }
+
+  return null
+}
+
 /** "N FOWLER ST" and "Fowler Street" both reduce to "fowler". */
 const normalizeStreetName = (value: string): string =>
   value
@@ -376,9 +461,10 @@ const localityOf = (label: string): string | null => {
 /**
  * Prepend the Census match, then drop only the Photon row it clearly duplicates:
  * a street result with no house number whose street name reduces to the same
- * words *and* whose label names the same locality. Anything less certain — a
- * house row, a different name, a different or missing city, an unreadable
- * label — keeps both, because a missing address is worse than a repeated one.
+ * words *and* whose label names the same locality in the same state. Anything
+ * less certain — a house row, a different name, a different or missing city or
+ * state, an unreadable label — keeps both, because a missing address is worse
+ * than a repeated one.
  */
 export const mergeGeocodeResults = (
   census: GeocodeResult | null,
@@ -390,6 +476,7 @@ export const mergeGeocodeResults = (
   const censusStreet = censusStreetName(census.label)
 
   const censusLocality = localityOf(census.label)
+  const censusState = stateOf(census.label)
 
   const remaining = photon.filter((result) => {
     if (result.precision !== 'street') return true
@@ -400,14 +487,20 @@ export const mergeGeocodeResults = (
     if (normalizeStreetName(segment) !== censusStreet) return true
 
     // A matching street name is not enough: "N Avenue A" exists in more than
-    // one town. Drop the Photon row only when both labels name the same
-    // locality; if either names none, keep both, because a repeated row is
+    // one town, and "Main Street, Las Vegas" exists in two states. Drop the
+    // Photon row only when both labels name the same locality in the same
+    // state; if either is missing, keep both, because a repeated row is
     // cheaper than a deleted address.
     const photonLocality = localityOf(result.label)
+    const photonState = stateOf(result.label)
+
     return !(
       censusLocality &&
       photonLocality &&
-      censusLocality === photonLocality
+      censusLocality === photonLocality &&
+      censusState &&
+      photonState &&
+      censusState === photonState
     )
   })
 

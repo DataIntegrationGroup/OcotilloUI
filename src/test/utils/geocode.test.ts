@@ -129,6 +129,22 @@ describe('Photon precision', () => {
     expect(county.precision).toBe('place')
   })
 
+  it('marks a ZIP row as a place, not an address', () => {
+    const [zip] = normalizePhotonFeatures([
+      feature({ postcode: '87801', state: 'New Mexico', type: 'postcode' }),
+    ])
+
+    expect(zip.precision).toBe('place')
+  })
+
+  it('marks a numeric name without a house number as a place', () => {
+    const [store] = normalizePhotonFeatures([
+      feature({ name: '7-Eleven', city: 'Socorro', state: 'New Mexico' }),
+    ])
+
+    expect(store.precision).toBe('place')
+  })
+
   it('marks a named POI without a house number as a place', () => {
     const [poi] = normalizePhotonFeatures([
       feature({ name: 'Socorro High School', type: 'house' }),
@@ -260,6 +276,26 @@ describe('mergeGeocodeResults', () => {
     )
 
     expect(merged.map((row) => row.source)).toEqual(['census', 'photon'])
+  })
+
+  it('keeps a same-named street in another state', () => {
+    const merged = mergeGeocodeResults(
+      censusRow('100 MAIN ST, LAS VEGAS, NM, 87701'),
+      [photonRow('Main Street, Las Vegas, Nevada', 'street')],
+      5
+    )
+
+    expect(merged.map((row) => row.source)).toEqual(['census', 'photon'])
+  })
+
+  it('keeps both when the Photon label names no state', () => {
+    const merged = mergeGeocodeResults(
+      censusRow('1400 N AVENUE A, PORTALES, NM, 88130'),
+      [photonRow('N Avenue A, Portales', 'street')],
+      5
+    )
+
+    expect(merged).toHaveLength(2)
   })
 
   it('keeps both when the Photon label names no city', () => {
