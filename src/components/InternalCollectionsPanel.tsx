@@ -51,6 +51,23 @@ export const CSV_PAGE_SIZE = 1000
 const MAX_PAGES = 100000
 
 /**
+ * Collections the CSV export cannot read (BDMS-1536). These are OGC API - EDR
+ * collections, which have no `/items` endpoint to page through.
+ *
+ * API v1.6.0 renamed the water-level EDR collection from `waterlevels` to
+ * `manual_waterlevels`. Both ids stay listed so the button is disabled against
+ * either API version.
+ */
+export const CSV_UNAVAILABLE_COLLECTION_IDS: ReadonlySet<string> = new Set([
+  'water_chemistry',
+  'waterlevels',
+  'manual_waterlevels',
+])
+
+const isCsvUnavailable = (collectionId: string | undefined) =>
+  collectionId !== undefined && CSV_UNAVAILABLE_COLLECTION_IDS.has(collectionId)
+
+/**
  * Downloads a collection as CSV.
  *
  * Rendered here rather than by the API's own `f=csv`: the server's CSV drops
@@ -304,7 +321,7 @@ export const InternalCollectionsPanel = ({
                     </Button>
                     <Tooltip
                       title={
-                        row.id === 'water_chemistry' || row.id === 'waterlevels'
+                        isCsvUnavailable(row.id)
                           ? 'CSV export is currently unavailable for this dataset.'
                           : ''
                       }
@@ -316,8 +333,7 @@ export const InternalCollectionsPanel = ({
                           startIcon={<Download fontSize="small" />}
                           disabled={
                             !row.id ||
-                            row.id === 'water_chemistry' ||
-                            row.id === 'waterlevels' ||
+                            isCsvUnavailable(row.id) ||
                             downloadingId === row.id
                           }
                           onClick={() =>
