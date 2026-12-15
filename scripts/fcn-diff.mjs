@@ -6,6 +6,7 @@
  *   node scripts/fcn-diff.mjs <beforeDir> <afterDir>     (npm run test:pdf-diff -- …)
  *
  * For every <fixture>-<dpi>.pdf in <beforeDir>:
+ *   - any <fixture>-<dpi>.pdf present only in <afterDir> fails as EXTRA;
  *   - page count must match (pdfinfo);
  *   - raster: each page through `pdftoppm -r <dpi> -gray` (PGM), byte-identical;
  *   - geometry: `pdftotext -bbox-layout` word boxes, same words in the same
@@ -14,7 +15,7 @@
  * every render. Exits non-zero on any difference. Needs poppler only
  * (pdfinfo, pdftoppm, pdftotext); /opt/homebrew/bin is searched after PATH.
  */
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -31,6 +32,28 @@ const [beforeDir, afterDir] = args
 if (!beforeDir || !afterDir) {
   console.error('usage: node scripts/fcn-diff.mjs [--text] <beforeDir> <afterDir>')
   process.exit(2)
+}
+
+// Fail as an environment error, not a stack trace, when Poppler is absent.
+// Versions go to stderr so `--text` can still be piped and expected to be
+// empty on a clean comparison.
+const POPPLER_TOOLS = ['pdfinfo', 'pdftoppm', 'pdftotext']
+for (const tool of POPPLER_TOOLS) {
+  const probe = spawnSync(tool, ['-v'], { env, encoding: 'utf8' })
+  if (probe.error || probe.status !== 0) {
+    const reason =
+      probe.error?.code === 'ENOENT'
+        ? 'not found on PATH'
+        : `failed to run (status ${probe.status ?? 'none'})`
+    console.error(`fcn-diff: ${tool} is ${reason}.`)
+    console.error('Install Poppler and ensure pdfinfo, pdftoppm, and pdftotext are on PATH.')
+    process.exit(2)
+  }
+  const version = `${probe.stdout}\n${probe.stderr}`
+    .split('\n')
+    .map((line) => line.trim())
+    .find(Boolean)
+  console.error(`fcn-diff: ${version ?? `${tool} (version unavailable)`}`)
 }
 
 const pageCount = (pdf) => Number(/^Pages:\s+(\d+)/m.exec(run('pdfinfo', [pdf]))?.[1] ?? 0)
@@ -77,6 +100,10 @@ if (pdfs.length === 0) {
   console.error(`no <fixture>-<dpi>.pdf files in ${beforeDir}`)
   process.exit(2)
 }
+const beforeSet = new Set(pdfs)
+const afterOnly = readdirSync(afterDir)
+  .filter((f) => /-(\d+)\.pdf$/.test(f) && !beforeSet.has(f))
+  .sort()
 
 if (textMode) {
   // --text mode: compare extracted page text instead of pixels. Same file
@@ -86,6 +113,11 @@ if (textMode) {
   const tmp = mkdtempSync(path.join(os.tmpdir(), 'fcn-text-'))
   let failures = 0
   try {
+    for (const file of afterOnly) {
+      console.log(`=== ${file}`)
+      console.log('EXTRA in after-dir')
+      failures++
+    }
     for (const file of pdfs) {
       const before = path.join(beforeDir, file)
       const after = path.join(afterDir, file)
@@ -171,6 +203,11 @@ for (const file of pdfs) {
       `words ${g.words}${g.textMismatch ? ' TEXT≠' : ''} · Δ>${TOLERANCE_PT}pt ${g.deltas} · maxΔ ${g.maxDelta.toFixed(3)}`,
     ])
   }
+}
+
+for (const file of afterOnly) {
+  rows.push([file, '-', 'EXTRA in after', '', ''])
+  failures++
 }
 
 const widths = [0, 1, 2, 3].map((c) => Math.max(...rows.map((r) => String(r[c]).length)))

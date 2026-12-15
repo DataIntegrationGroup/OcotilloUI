@@ -183,7 +183,7 @@ vi.mock('@/hooks', () => ({
     canEditAmp: true,
     canViewConfidential: true,
   }),
-  useWellChemistryReport: () => ({
+  useWellWaterMonitoringReport: () => ({
     reportYear: 2026,
     hasChemistry: false,
     isLoading: false,

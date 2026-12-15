@@ -16,7 +16,7 @@ import {
 } from '@/components/pdf/chemistry/wellQrCode'
 import {
   CHEMISTRY_REPORT_DEFAULT_SECTIONS,
-  downloadChemistryReport,
+  downloadWaterMonitoringReport,
 } from '@/components/pdf/chemistry'
 import { Button } from '@/components/ui/button'
 import {
@@ -32,8 +32,7 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip'
 import { Checkbox } from '@/components/ui/checkbox'
-import { Label } from '@/components/ui/label'
-import { useAccessCapabilities, useWellChemistryReport } from '@/hooks'
+import { useAccessCapabilities, useWellWaterMonitoringReport } from '@/hooks'
 import { IContact, IObservation, IWell } from '@/interfaces/ocotillo'
 import { buildPdfFilename, SensorDeploymentRow } from '@/utils'
 import { fetchSampleMaps } from '@/pages/ocotillo/thing/useSampleMaps'
@@ -57,7 +56,7 @@ export type WellReportType = 'field-sheet' | 'chemistry-report'
 
 const REPORT_TYPE_LABELS: Record<WellReportType, string> = {
   'field-sheet': 'Field sheet',
-  'chemistry-report': 'Chemistry report',
+  'chemistry-report': 'Water Monitoring Report',
 }
 
 type WellPDFActionsButtonProps = {
@@ -126,7 +125,7 @@ export const WellPDFActionsButton = ({
     fetchStandards,
     fetchWaterLevels,
     fetchContinuous,
-  } = useWellChemistryReport({
+  } = useWellWaterMonitoringReport({
     thingId: id,
     // Only worth asking once the report is on offer at all.
     enabled: canProduceChemistryReport,
@@ -273,7 +272,7 @@ export const WellPDFActionsButton = ({
         : null,
     ])
 
-    return downloadChemistryReport({
+    return downloadWaterMonitoringReport({
       well,
       contacts,
       observations: chemistry,
@@ -295,7 +294,7 @@ export const WellPDFActionsButton = ({
 
       notify?.({
         message: isChemistry
-          ? 'Chemistry report generated'
+          ? 'Water Monitoring Report generated'
           : 'PDF generated successfully',
         type: 'success',
         description: filename,
@@ -304,7 +303,7 @@ export const WellPDFActionsButton = ({
       console.error(error)
       notify?.({
         message: isChemistry
-          ? 'Chemistry report generation failed'
+          ? 'Water Monitoring Report generation failed'
           : 'PDF Generation Failed',
         type: 'error',
       })
@@ -317,7 +316,7 @@ export const WellPDFActionsButton = ({
     ? 'Generating…'
     : isChemistry
       ? // The chemistry is the whole record; the year is the water levels'.
-        `Download chemistry report, with ${reportYear} water levels`
+        `Download water monitoring report, with ${reportYear} water levels`
       : 'Download field sheet'
 
   return (

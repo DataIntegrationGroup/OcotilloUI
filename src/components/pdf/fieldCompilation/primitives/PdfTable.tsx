@@ -1,4 +1,5 @@
 import { StyleSheet, Text, View } from '@react-pdf/renderer'
+import type { ViewProps } from '@react-pdf/renderer'
 import type { ComponentProps } from 'react'
 import type { Col } from '../model/columns'
 import { fcnStyles as s } from '../styles/sheet'
@@ -43,11 +44,13 @@ export const PdfTable = ({
       {cols.map((c, i) => (
         <View
           key={c.key}
-          style={[
-            i === cols.length - 1 ? [s.th, s.thEnd] : s.th,
-            c.num ? s.thNum : {},
-            track(c),
-          ]}
+          style={(
+            [
+              ...(i === cols.length - 1 ? [s.th, s.thEnd] : [s.th]),
+              ...(c.num ? [s.thNum] : []),
+              track(c),
+            ] as NonNullable<ViewProps['style']>
+          )}
         >
           <Text style={[...(c.num ? [s.thText, s.thNumText] : [s.thText]), thNowrap]}>{c.label}</Text>
         </View>
@@ -60,7 +63,7 @@ export const PdfTable = ({
           return (
             <View
               key={c.key}
-              style={[cell, track(c)]}
+              style={[...cell, track(c)] as NonNullable<ViewProps['style']>}
             >
               <Text style={cellTextStyle ? [text(c), cellTextStyle].flat() : text(c)}>
                 {row[c.key] ?? ''}

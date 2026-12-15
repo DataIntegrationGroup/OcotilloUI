@@ -121,12 +121,6 @@
             "phone_type": "Mobile",
             "phone_number": "5755550148"
           }
-        ],
-        "emails": [
-          {
-            "id": 1,
-            "email": "ethan.mamer@nmt.edu"
-          }
         ]
       },
       "assets": [
@@ -518,12 +512,6 @@
             "contact_id": 1,
             "phone_type": "Mobile",
             "phone_number": "5755550148"
-          }
-        ],
-        "emails": [
-          {
-            "id": 1,
-            "email": "ethan.mamer@nmt.edu"
           }
         ]
       },

@@ -6,97 +6,81 @@ import {
   projectBeta,
   wellOne,
   wellTwo,
-} from '../../support/ocotillo-fixtures'
+} from "../../support/ocotillo-fixtures";
 
-describe('Ocotillo List Pages', () => {
+describe("Ocotillo List Pages", () => {
   beforeEach(() => {
-    cy.viewport(1600, 900)
-    interceptOcotilloListFixtures()
-    cy.login()
-  })
+    cy.viewport(1600, 900);
+    interceptOcotilloListFixtures();
+    cy.login();
+  });
 
-  it('renders the wells list with search, actions, columns, and rows', () => {
-    cy.visit('/ocotillo/well')
-    cy.wait('@getWells')
+  it("renders the wells list with search, actions, columns, and rows", () => {
+    cy.visit("/ocotillo/well");
+    cy.wait("@getWells");
 
-    cy.contains('h3', /^Wells$/).should('be.visible')
+    cy.contains("h3", /^Wells$/).should("be.visible");
     cy.get('input[aria-label="Search wells by well name"]').should(
-      'have.attr',
-      'placeholder',
-      'Search by well name'
-    )
-    cy.get('button')
+      "have.attr",
+      "placeholder",
+      "Search by well name",
+    );
+    cy.get("button")
       .contains(/batch field sheets/i)
-      .should('be.visible')
-    cy.get('button')
+      .should("be.visible");
+    cy.get("button")
       .contains(/export/i)
-      .should('be.visible')
+      .should("be.visible");
 
-    cy.contains('[role="columnheader"]', 'Name').should('be.visible')
-    cy.contains('[role="columnheader"]', 'Site name').should('be.visible')
-    cy.contains('[role="columnheader"]', 'Monitoring').should('be.visible')
-    cy.contains('[role="columnheader"]', 'Well Status').should('be.visible')
+    // Native table semantics: the shadcn table renders th/tr rather than the
+    // DataGrid's explicit role attributes.
+    cy.contains("th", "Name").should("be.visible");
+    cy.contains("th", "Site name").should("be.visible");
+    cy.contains("th", "Monitoring").should("be.visible");
+    cy.contains("th", "Well Status").should("be.visible");
 
-    cy.get('.MuiDataGrid-virtualScroller').scrollTo('right')
-    cy.contains('[role="columnheader"]', 'Drill Date').should('be.visible')
-    cy.contains('[role="columnheader"]', 'Drill Date')
-      .trigger('mouseover')
-      .trigger('mousemove')
-    cy.contains('[role="tooltip"]', 'Reported drill date for this well.').should(
-      'be.visible'
-    )
-    cy.get('body').type('{esc}')
+    cy.contains("tr", wellOne.name).should("be.visible");
+    cy.contains("tr", wellTwo.name).should("be.visible");
+    cy.contains(projectAlpha.name).should("be.visible");
+  });
 
-    cy.get('[data-testid="grid-toolbar-filter-button"]').click()
-    cy.get('.MuiDataGrid-filterFormColumnInput').click()
-    cy.contains('[role="option"]', 'Drill Date').should('be.visible')
-    cy.contains('[role="option"]', 'Completed').should('not.exist')
+  it("renders the project list with project rows and navigation targets", () => {
+    cy.visit("/ocotillo/projects");
+    cy.wait("@getProjects");
 
-    cy.get('.MuiDataGrid-virtualScroller').scrollTo('left')
+    cy.contains("h3", /^Projects$/).should("be.visible");
+    cy.get('input[aria-label="Search projects"]').should(
+      "have.attr",
+      "placeholder",
+      "Search projects…",
+    );
 
-    cy.contains('[role="row"]', wellOne.name).should('be.visible')
-    cy.contains('[role="row"]', wellTwo.name).should('be.visible')
-    cy.contains(projectAlpha.name).should('be.visible')
-  })
+    // Native table semantics: the shadcn table renders th/tr rather than the
+    // DataGrid's explicit role attributes.
+    cy.contains("th", "Name").should("be.visible");
+    cy.contains("th", "Description").should("be.visible");
+    cy.contains("th", "Release Status").should("be.visible");
+    cy.contains("th", "Type").should("be.visible");
 
-  it('renders the project list with project rows and navigation targets', () => {
-    cy.visit('/ocotillo/well/projects')
-    cy.wait('@getProjects')
+    cy.contains("tr", projectAlpha.name).should("be.visible");
+    cy.contains("tr", projectBeta.name).should("be.visible");
+    cy.contains(projectAlpha.description).should("be.visible");
+  });
 
-    cy.contains('h3', /^Projects$/).should('be.visible')
-    cy.get('input[aria-label="Filter rows on this page"]').should(
-      'have.attr',
-      'placeholder',
-      'Filter this page...'
-    )
+  it("renders the contacts list with contact method and associated site columns", () => {
+    cy.visit("/ocotillo/contact");
+    cy.wait("@getContacts");
 
-    cy.contains('[role="columnheader"]', 'Name').should('be.visible')
-    cy.contains('[role="columnheader"]', 'Description').should('be.visible')
-    cy.contains('[role="columnheader"]', 'Release Status').should('be.visible')
-    cy.contains('[role="columnheader"]', 'Type').should('be.visible')
+    cy.contains("h3", /contacts & owners/i).should("be.visible");
 
-    cy.contains('[role="row"]', projectAlpha.name).should('be.visible')
-    cy.contains('[role="row"]', projectBeta.name).should('be.visible')
-    cy.contains(projectAlpha.description).should('be.visible')
-  })
+    cy.contains("th", "Name").should("be.visible");
+    cy.contains("th", "Organization").should("be.visible");
+    cy.contains("th", "Role").should("be.visible");
+    cy.contains("th", "Contact Type").should("be.visible");
+    cy.contains("th", "Associated Sites").should("be.visible");
 
-  it('renders the contacts list with contact method and associated site columns', () => {
-    cy.visit('/ocotillo/contact')
-    cy.wait('@getContacts')
-
-    cy.contains('h3', /contacts & owners/i).should('be.visible')
-    cy.get('input[aria-label="Filter rows on this page"]').should('be.visible')
-
-    cy.contains('[role="columnheader"]', 'Name').should('be.visible')
-    cy.contains('[role="columnheader"]', 'Organization').should('be.visible')
-    cy.contains('[role="columnheader"]', 'Role').should('be.visible')
-    cy.contains('[role="columnheader"]', 'Contact Type').should('be.visible')
-    cy.contains('[role="columnheader"]', 'Associated Sites').should(
-      'be.visible'
-    )
-
-    cy.contains('[role="row"]', 'Alex Contact').should('be.visible')
-    cy.contains('[role="row"]', 'Jordan Manager').should('be.visible')
-    cy.contains(wellOne.name).should('be.visible')
-  })
-})
+    cy.contains("tr", "Alex Contact").should("be.visible");
+    cy.contains("tr", "Jordan Manager").should("be.visible");
+    cy.contains(wellOne.name).should("be.visible");
+  });
+});
