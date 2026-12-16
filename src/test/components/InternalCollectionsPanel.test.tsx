@@ -153,6 +153,21 @@ describe('InternalCollectionsPanel', () => {
     expect(blob.type).toBe('text/csv;charset=utf-8')
   })
 
+  it.each([
+    ['manual_waterlevels', 'Manual Water Levels'],
+    ['waterlevels', 'Water Levels'],
+    ['water_chemistry', 'Water Chemistry'],
+  ])('disables CSV for the EDR collection %s', (id, title) => {
+    renderPanel({ collections: [...collections, { id, title }] })
+
+    expect(
+      within(rowFor(title)).getByRole('button', { name: /csv/i })
+    ).toBeDisabled()
+    expect(
+      within(rowFor('Staff Only Wells')).getByRole('button', { name: /csv/i })
+    ).toBeEnabled()
+  })
+
   it('names the file after the collection', async () => {
     fetcherMock.mockResolvedValue(itemsResponse([feature('Well A')], 1))
     renderPanel()
