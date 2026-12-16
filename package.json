@@ -15,6 +15,7 @@
     "test:run": "vitest run",
     "test:coverage": "vitest run --coverage",
     "test:pdf-diff": "node scripts/fcn-diff.mjs",
+    "check:external-services": "node scripts/check-external-services.mjs",
     "lint": "biome lint .",
     "lint:fix": "biome lint . --write",
     "lint:fix:unsafe": "biome lint . --write --unsafe",

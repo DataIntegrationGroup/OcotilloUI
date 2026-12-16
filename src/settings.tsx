@@ -35,6 +35,13 @@ export const settings = {
     import.meta.env.VITE_USGS_NWIS_OGC_API_URL ||
     'https://api.waterdata.usgs.gov/ogcapi/v0',
 
+  // OSE Points of Diversion feature layer (ArcGIS). OSE has renamed this
+  // service before (OSE_Points_of_Diversion -> Points_of_Diversion, BDMS-1679),
+  // so the URL is configurable and a rename needs no code change.
+  ose_pod_feature_layer_url:
+    import.meta.env.VITE_OSE_POD_FEATURE_LAYER_URL ||
+    'https://services2.arcgis.com/qXZbWTdPDbTjl7Dy/arcgis/rest/services/Points_of_Diversion/FeatureServer/0',
+
   st2_url: 'https://st2.newmexicowaterdata.org/FROST-Server/v1.1',
   diverhub: {
     // Diver-HUB (VanEssen GroundwaterOnline) web API. The published swagger

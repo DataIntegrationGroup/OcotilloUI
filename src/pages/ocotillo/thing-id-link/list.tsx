@@ -6,6 +6,7 @@ import { Launch } from '@mui/icons-material'
 import { IThingIdLink } from '@/interfaces/ocotillo'
 import { actionColumnDef, idColumnDef } from '@/components/CommonColumnDefs'
 import { ExternalLink, ListPage } from '@/components'
+import { osePodQueryUrl } from '@/hooks/useOSEPODInfo'
 
 export const ThingIdLinkList = () => {
   const { dataGridProps } = useDataGrid({
@@ -60,7 +61,7 @@ export const ThingIdLinkList = () => {
             return (
               <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
                 <ExternalLink
-                  href={`https://services2.arcgis.com/qXZbWTdPDbTjl7Dy/arcgis/rest/services/OSE_PODs/FeatureServer/0/query?where=+db_file%3D%27${encodeURIComponent(
+                  href={`${osePodQueryUrl()}?where=+db_file%3D%27${encodeURIComponent(
                     s
                   )}%27&f=pjson&outFields=*`}
                   showIcon={false}
