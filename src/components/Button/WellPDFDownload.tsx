@@ -20,7 +20,7 @@ export const WellPDFDownloadButton = ({
   contacts,
   sensorDeployments = [],
   hydrographImage,
-  includeOwnerPage = true,
+  includeOwnerPage = false,
   sampleMethodsBySampleId,
   staffBySampleId,
   yearSpan,
@@ -32,7 +32,7 @@ export const WellPDFDownloadButton = ({
   contacts: IContact[]
   sensorDeployments?: SensorDeploymentRow[]
   hydrographImage?: string | null
-  /** Page 2 (owner leave-behind) — single-well downloads include it. */
+  /** Page 2 (owner leave-behind) — opt-in; off by default (the preview passes its toggle). */
   includeOwnerPage?: boolean
   /** Last Measurements · Method / Staff (useSampleMaps.fetchSampleMaps). */
   sampleMethodsBySampleId?: Record<number, string>

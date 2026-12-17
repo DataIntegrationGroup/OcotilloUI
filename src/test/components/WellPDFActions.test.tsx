@@ -338,13 +338,13 @@ describe('WellPDFActionsButton report type select', () => {
       })
     }
 
-    it('viewer without AMP edit: downloads the 2-page sheet, confidential contacts withheld', async () => {
+    it('viewer without AMP edit: downloads the 1-page sheet (owner sheet off by default), confidential contacts withheld', async () => {
       mockedUseAccessCapabilities.mockReturnValue(VIEWER)
       renderGroup()
       expect(downloadButton()).toBeEnabled()
       await download()
       await waitFor(() => expect(mockedToBlob).toHaveBeenCalledTimes(1))
-      expect(sheetProps().includeOwnerPage).toBe(true)
+      expect(sheetProps().includeOwnerPage).toBe(false)
       expect(sheetProps().includeConfidentialContacts).toBe(false)
     })
 
@@ -354,7 +354,7 @@ describe('WellPDFActionsButton report type select', () => {
       expect(previewButton()).toBeEnabled()
       await download()
       await waitFor(() => expect(mockedToBlob).toHaveBeenCalledTimes(1))
-      expect(sheetProps().includeOwnerPage).toBe(true)
+      expect(sheetProps().includeOwnerPage).toBe(false)
       expect(sheetProps().includeConfidentialContacts).toBe(true)
     })
 

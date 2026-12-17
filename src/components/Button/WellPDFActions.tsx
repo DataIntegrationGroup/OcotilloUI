@@ -97,7 +97,9 @@ export const WellPDFActionsButton = ({
   const [selectedReportType, setSelectedReportType] =
     useState<WellReportType>('field-sheet')
   const [isGenerating, setIsGenerating] = useState(false)
-  const [includeOwnerPage, setIncludeOwnerPage] = useState(true)
+  // Owner leave-behind is opt-in: starts Off, matching the preview and the
+  // batch dialog (the ruling default; the checkbox turns it On).
+  const [includeOwnerPage, setIncludeOwnerPage] = useState(false)
   const dataProvider = useDataProvider()
   const queryClient = useQueryClient()
   // Field events for the printed rows: the same cached details query the
