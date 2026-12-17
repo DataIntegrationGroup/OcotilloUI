@@ -60,6 +60,8 @@ import {
   WellShowPdfPreview,
 } from '@/pages/ocotillo/thing'
 import { ProjectList, ProjectShow } from '@/pages/ocotillo/projects'
+import { SensorHealthPage } from '@/pages/ocotillo/sensor-health'
+import { SHOW_SENSOR_HEALTH } from '@/pages/ocotillo/sensor-health/sensorHealth'
 import {
   ThingIdLinkCreate,
   ThingIdLinkEdit,
@@ -181,6 +183,9 @@ export const OcotilloRoutes = () => {
         <Route path={'edit/:id'} element={<SensorEdit />} />
         <Route path={'show/:id'} element={<SensorShow />} />
       </Route>
+      {SHOW_SENSOR_HEALTH && (
+        <Route path="sensor-health" element={<SensorHealthPage />} />
+      )}
       <Route path="sample">
         <Route index element={<SampleList />} />
         <Route path={'show/:id'} element={<SampleShow />} />

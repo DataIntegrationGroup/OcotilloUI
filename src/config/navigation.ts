@@ -10,9 +10,11 @@ import {
   Map as MapIcon,
   MapPin,
   Search,
+  Activity,
   Users,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
+import { SHOW_SENSOR_HEALTH } from '@/pages/ocotillo/sensor-health/sensorHealth'
 import type { PortalRole } from '@/utils/accessControl'
 
 /**
@@ -156,4 +158,15 @@ export const RESOURCE_NAV: NavItem[] = [
     resource: 'ocotillo.hydrograph-correction',
     roles: editorAndAbove,
   },
+  // WIP: dev and preview builds only, on sample data.
+  ...(SHOW_SENSOR_HEALTH
+    ? [
+        {
+          label: 'Sensor Health',
+          href: '/ocotillo/sensor-health',
+          icon: Activity,
+          roles: viewerAndAbove,
+        },
+      ]
+    : []),
 ]
