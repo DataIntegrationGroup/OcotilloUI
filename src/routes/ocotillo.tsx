@@ -184,7 +184,14 @@ export const OcotilloRoutes = () => {
         <Route path={'show/:id'} element={<SensorShow />} />
       </Route>
       {SHOW_SENSOR_HEALTH && (
-        <Route path="sensor-health" element={<SensorHealthPage />} />
+        <Route
+          path="sensor-health"
+          element={
+            <ProtectedRoute resource="ocotillo.sensor-health">
+              <SensorHealthPage />
+            </ProtectedRoute>
+          }
+        />
       )}
       <Route path="sample">
         <Route index element={<SampleList />} />

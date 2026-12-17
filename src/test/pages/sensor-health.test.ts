@@ -106,3 +106,18 @@ describe('evaluate and compareRows', () => {
     )
   })
 })
+
+describe('sensor health access', () => {
+  it('lets every AMP tier see the page and nobody else', async () => {
+    const { canAccessResource } = await import('@/utils/accessControl')
+    const can = (groups: string[]) =>
+      canAccessResource({
+        groups,
+        resource: 'ocotillo.sensor-health',
+        action: 'list',
+      })
+    expect(can(['AMP.Viewer'])).toBe(true)
+    expect(can(['AMP.Admin'])).toBe(true)
+    expect(can([])).toBe(false)
+  })
+})

@@ -165,6 +165,7 @@ export const RESOURCE_NAV: NavItem[] = [
           label: 'Sensor Health',
           href: '/ocotillo/sensor-health',
           icon: Activity,
+          resource: 'ocotillo.sensor-health',
           roles: viewerAndAbove,
         },
       ]

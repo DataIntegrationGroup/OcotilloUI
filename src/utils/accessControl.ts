@@ -124,6 +124,8 @@ const resourcePolicies: Record<string, ResourcePolicy> = {
   },
   // Editors correct and publish hydrographs. Deleting stored transducer
   // observations is irreversible, so it stays a tier above page access.
+  // WIP sensor health page (dev and preview builds only, sample data).
+  'ocotillo.sensor-health': { list: viewerRoles, show: viewerRoles },
   'ocotillo.hydrograph-correction': {
     list: editorRoles,
     show: editorRoles,
