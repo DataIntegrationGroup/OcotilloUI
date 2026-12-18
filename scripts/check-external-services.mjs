@@ -81,10 +81,12 @@ const CHECKS = [
     validate: (d) => (d?.properties ? null : 'no properties in queryables'),
   },
   {
-    name: 'USGS NWIS site link',
+    // NWISWeb (/nwis/uv) is being retired; links go to the Monitoring
+    // Location Page instead (src/utils/usgsMonitoringLocationUrl.ts).
+    name: 'USGS monitoring location page link',
     source: 'src/pages/ocotillo/thing-id-link/list.tsx',
     critical: false,
-    url: `https://waterdata.usgs.gov/nwis/uv?site_no=${USGS_SITE_NO}`,
+    url: `https://waterdata.usgs.gov/monitoring-location/USGS-${USGS_SITE_NO}/`,
     expect: 'any',
   },
   {
@@ -96,7 +98,9 @@ const CHECKS = [
     validate: (d) =>
       Number.isFinite(Number(d?.value)) ? null : `no numeric elevation (value=${d?.value})`,
   },
-  ...['USGSImageryOnly', 'USGSImageryTopo', 'USGSTopo', 'USGSShadedReliefOnly'].map(
+  // USGSImageryTopo was retired after 2026-11-16 (BDMS-1680); "Satellite +
+  // Labels" is now USGSImageryOnly with OpenFreeMap labels on top.
+  ...['USGSImageryOnly', 'USGSTopo', 'USGSShadedReliefOnly'].map(
     (svc) => ({
       name: `National Map basemap tile (${svc})`,
       source: 'src/basemaps.ts',
@@ -114,6 +118,17 @@ const CHECKS = [
     validate: (d) => (Array.isArray(d?.layers) ? null : 'style has no layers'),
   })),
   {
+    name: 'OpenFreeMap vector tiles (Satellite + Labels)',
+    source: 'src/basemaps.ts (OPENFREEMAP_VECTOR_URL)',
+    critical: true,
+    url: `${OPENFREEMAP}/planet`,
+    expect: 'json',
+    validate: (d) =>
+      Array.isArray(d?.tiles) && d.tiles.length > 0
+        ? null
+        : 'TileJSON has no tiles',
+  },
+  {
     name: 'OpenFreeMap glyphs (Noto Sans Regular)',
     source: 'src/basemaps.ts',
     critical: true,
@@ -127,14 +142,6 @@ const CHECKS = [
     url: 'https://st2.newmexicowaterdata.org/FROST-Server/v1.1',
     expect: 'json',
     validate: (d) => (Array.isArray(d?.value) ? null : 'no `value` array'),
-  },
-  {
-    name: 'Diver-Hub API (swagger)',
-    source: 'src/settings.tsx (diverhub.api_url)',
-    critical: false,
-    url: 'https://diver-hub.com/api/swagger/v1/swagger.json',
-    expect: 'json',
-    validate: (d) => (d?.paths ? null : 'swagger has no paths'),
   },
   {
     name: 'Wellntel analytics API (reachability only, keyed)',
