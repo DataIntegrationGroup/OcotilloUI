@@ -67,7 +67,7 @@ describe('loadSensorHealth', () => {
     })
     const loaded = await loadSensorHealth()
     expect(loaded.isSample).toBe(true)
-    expect(loaded.reason).toMatch(/configured/)
+    expect(loaded.reason).toMatch(/Wellntel not configured/)
   })
 })
 

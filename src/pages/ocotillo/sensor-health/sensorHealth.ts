@@ -88,7 +88,12 @@ export async function loadSensorHealth(): Promise<LoadedReport> {
     return {
       report: demoSensorHealthReport(new Date()),
       isSample: true,
-      reason: 'No sensor source is configured on the Ocotillo API yet.',
+      reason: `The Ocotillo API answered, but no sensor source is working: ${data.sources
+        .map(
+          (s) =>
+            `${s.label} ${s.status.replace('_', ' ')}${s.message ? ` (${s.message})` : ''}`
+        )
+        .join('; ')}.`,
     }
   } catch (error) {
     return {
