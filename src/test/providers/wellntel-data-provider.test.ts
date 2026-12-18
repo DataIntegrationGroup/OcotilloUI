@@ -1,4 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+vi.mock('@/providers/authentik-provider', () => ({
+  getAccessToken: vi.fn(async () => 'user-token'),
+}))
 import { settings } from '@/settings'
 import {
   buildWcsvFromReadings,
@@ -6,6 +10,7 @@ import {
   resolveWellntelPointId,
   toHydrographPoints,
   WELLNTEL_POINT_ID_MAP,
+  wellntelProxyUrl,
 } from '@/providers/wellntel-data-provider'
 
 const record = (timestamp: string, depth: number, wellname = 'Gaume Well') => ({
@@ -47,9 +52,15 @@ describe('wellntel data provider', () => {
 
   it('pages with an advancing cursor and dedupes the overlap', async () => {
     const fetchMock = mockPages([
-      [record('2025-01-01 00:00:00', 42.0), record('2025-01-01 06:00:00', 42.1)],
+      [
+        record('2025-01-01 00:00:00', 42.0),
+        record('2025-01-01 06:00:00', 42.1),
+      ],
       // cursor overlap: first record repeats the last of the prior page
-      [record('2025-01-01 06:00:00', 42.1), record('2025-01-01 12:00:00', 42.2)],
+      [
+        record('2025-01-01 06:00:00', 42.1),
+        record('2025-01-01 12:00:00', 42.2),
+      ],
       [record('2025-01-01 12:00:00', 42.2)], // cursor stops advancing
     ])
 
@@ -95,11 +106,33 @@ describe('wellntel data provider', () => {
     ])
   })
 
-  it('throws without an API key', async () => {
+  it('goes through the Ocotillo proxy with the user token when no browser key is set', async () => {
     settings.wellntel.api_key = ''
+    const fetchMock = mockPages([[record('2025-01-01 00:00:00', 42.0)]])
+    const readings = await fetchWellntelReadings({
+      start: new Date('2025-01-01 00:00:00'),
+    })
+
+    expect(readings).toHaveLength(1)
+    const [url, init] = fetchMock.mock.calls[0]
+    expect(String(url)).toContain(wellntelProxyUrl())
+    expect(init.headers.Authorization).toBe('Bearer user-token')
+  })
+
+  it('reports an unconfigured proxy plainly', async () => {
+    settings.wellntel.api_key = ''
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValue({ ok: false, status: 503, json: async () => ({}) })
+    )
     await expect(
       fetchWellntelReadings({ start: new Date('2025-01-01 00:00:00') })
-    ).rejects.toThrow('No Wellntel API key')
+    ).rejects.toMatchObject({
+      status: 503,
+      message: 'Wellntel is not configured on the Ocotillo API.',
+    })
   })
 
   it('builds the wellpy wcsv export shape', async () => {

@@ -43,6 +43,7 @@ const wellntelExtras = (signal: number, confidence: number, seen: string) => [
 
 export function demoSensorHealthRows(now: Date): SensorHealthRow[] {
   const diver = {
+    source: 'sample' as const,
     sensorType: DIVER,
     reportingIntervalMinutes: HOUR,
     vendorName: 'DiverHub',
@@ -50,6 +51,7 @@ export function demoSensorHealthRows(now: Date): SensorHealthRow[] {
     nextStep: null,
   }
   const wellntel = {
+    source: 'sample' as const,
     sensorType: WELLNTEL,
     reportingIntervalMinutes: 4 * HOUR,
     vendorName: 'Wellntel',

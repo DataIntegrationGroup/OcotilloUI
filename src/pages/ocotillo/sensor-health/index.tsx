@@ -4,6 +4,7 @@
  * `sensorHealth.ts` for the checks and the row contract.
  */
 
+import { useQuery } from '@tanstack/react-query'
 import {
   type ColumnDef,
   getCoreRowModel,
@@ -46,6 +47,10 @@ import {
 } from '@/components/ui/sheet'
 import { cn } from '@/lib/utils'
 import { demoSensorHealthRows } from './demoData'
+import {
+  fetchWellntelHealthRows,
+  WELLNTEL_SENSOR_TYPE,
+} from './sources/wellntel'
 import {
   BATTERY_CRITICAL_PERCENT,
   BATTERY_WARN_PERCENT,
@@ -275,13 +280,26 @@ export const SensorHealthPage = () => {
   const [typeFilter, setTypeFilter] = useState(ALL_TYPES)
   const [selectedId, setSelectedId] = useState<number | null>(null)
 
-  const rows = useMemo(
-    () =>
-      demoSensorHealthRows(now)
-        .map((row) => evaluate(row, now))
-        .sort(compareRows),
-    [now]
-  )
+  // Each live source replaces its own sample rows once it answers. A source
+  // that fails keeps its sample rows, and the banner says why.
+  const wellntel = useQuery({
+    queryKey: ['sensor-health', 'wellntel', now.getTime()],
+    queryFn: () => fetchWellntelHealthRows(now),
+    retry: false,
+    staleTime: 5 * 60_000,
+  })
+
+  const rows = useMemo(() => {
+    const live = wellntel.data ?? []
+    const sample = demoSensorHealthRows(now).filter(
+      (row) => !(live.length > 0 && row.sensorType === WELLNTEL_SENSOR_TYPE)
+    )
+    return [...live, ...sample]
+      .map((row) => evaluate(row, now))
+      .sort(compareRows)
+  }, [now, wellntel.data])
+
+  const wellntelLive = (wellntel.data?.length ?? 0) > 0
 
   const sensorTypes = useMemo(
     () => [...new Set(rows.map((r) => r.sensorType))].sort(),
@@ -335,7 +353,14 @@ export const SensorHealthPage = () => {
         header: 'Sensor',
         cell: ({ row }) => (
           <div className="flex flex-col py-1">
-            <span>{row.original.sensorType}</span>
+            <span className="flex items-center gap-1.5">
+              {row.original.sensorType}
+              {row.original.source === 'sample' ? (
+                <Badge variant="outline" className="h-4 px-1.5 text-[10px]">
+                  Sample
+                </Badge>
+              ) : null}
+            </span>
             <span className="text-muted-foreground text-xs">
               {row.original.serialNo}
             </span>
@@ -415,11 +440,23 @@ export const SensorHealthPage = () => {
       <Card size="sm" className="border-warning/50 bg-warning/10">
         <CardContent className="flex gap-2 text-sm">
           <AlertTriangleIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
-          <span>
-            <span className="font-medium">Sample data.</span> There's no sensor
-            health endpoint yet, so every well and reading on this page is made
-            up. The page only shows on dev and preview builds.
-          </span>
+          <div className="flex flex-col gap-1">
+            <span>
+              <span className="font-medium">Partly sample data.</span> Van Essen
+              Diver rows are made up.{' '}
+              {wellntelLive
+                ? 'Wellntel rows are live from the Wellntel API, which reports no battery.'
+                : wellntel.isLoading
+                  ? 'Loading Wellntel readings…'
+                  : 'Wellntel rows are made up too.'}{' '}
+              This page only shows on dev and preview builds.
+            </span>
+            {wellntel.error ? (
+              <span className="text-muted-foreground">
+                Couldn't load Wellntel: {(wellntel.error as Error).message}
+              </span>
+            ) : null}
+          </div>
         </CardContent>
       </Card>
 

@@ -32,6 +32,8 @@ export interface DailyCount {
 }
 
 export interface SensorHealthRow {
+  /** Where the row came from. Sample rows are made up. */
+  source: 'live' | 'sample'
   deploymentId: number
   thingId: number | null
   pointId: string
@@ -213,4 +215,108 @@ export const STATUS_LABEL: Record<HealthStatus, string> = {
   warning: 'Check soon',
   ok: 'OK',
   unknown: 'Unknown',
+}
+
+/**
+ * Derives the reading-based parts of a health row from a plain series of
+ * timestamped values. Any vendor adapter that can list readings can use it,
+ * so a vendor needs no health logic of its own.
+ */
+export interface SeriesPoint {
+  time: Date
+  value: number
+}
+
+export interface SeriesSummary {
+  lastDataAt: string | null
+  reportingIntervalMinutes: number
+  dailyCounts: DailyCount[]
+  dataStatus: Exclude<HealthStatus, 'unknown'> | null
+  dataMessage: string | null
+}
+
+const DAY_MS = 24 * 60 * MINUTE_MS
+
+/** A jump this large between consecutive readings is probably not real. */
+export const SERIES_JUMP_WARN = 10
+
+function medianGapMinutes(points: SeriesPoint[]): number | null {
+  if (points.length < 2) return null
+  const gaps = points
+    .slice(1)
+    .map((p, i) => (p.time.getTime() - points[i].time.getTime()) / MINUTE_MS)
+    .filter((g) => g > 0)
+    .sort((a, b) => a - b)
+  if (gaps.length === 0) return null
+  return Math.round(gaps[Math.floor(gaps.length / 2)])
+}
+
+export function summarizeSeries(
+  series: SeriesPoint[],
+  now: Date,
+  {
+    days = 14,
+    intervalMinutes,
+    fallbackIntervalMinutes = 60,
+    recentCount = 6,
+    unit = '',
+  }: {
+    days?: number
+    /** From the deployment, when it records one. Otherwise inferred. */
+    intervalMinutes?: number | null
+    fallbackIntervalMinutes?: number
+    recentCount?: number
+    unit?: string
+  } = {}
+): SeriesSummary {
+  const points = [...series].sort((a, b) => a.time.getTime() - b.time.getTime())
+  const interval =
+    intervalMinutes ?? medianGapMinutes(points) ?? fallbackIntervalMinutes
+
+  const counts = new Map<string, number>()
+  for (const p of points) {
+    const key = p.time.toISOString().slice(0, 10)
+    counts.set(key, (counts.get(key) ?? 0) + 1)
+  }
+  const dailyCounts = Array.from({ length: days }, (_, i) => {
+    const date = new Date(now.getTime() - (days - 1 - i) * DAY_MS)
+      .toISOString()
+      .slice(0, 10)
+    return { date, received: counts.get(date) ?? 0 }
+  })
+
+  const last = points.at(-1)
+  const recent = points.slice(-recentCount)
+  let dataStatus: SeriesSummary['dataStatus'] = null
+  let dataMessage: string | null = null
+  if (recent.length > 0) {
+    const fmt = (v: number) =>
+      `${Math.abs(v).toFixed(1)}${unit ? ` ${unit}` : ''}`
+    const negative = recent.find((p) => p.value < 0)
+    const jumps = recent
+      .slice(1)
+      .map((p, i) => p.value - recent[i].value)
+      .filter((d) => Math.abs(d) > SERIES_JUMP_WARN)
+    if (negative) {
+      dataStatus = 'critical'
+      dataMessage = `Readings look wrong. Got a negative value (${negative.value}).`
+    } else if (jumps.length > 0) {
+      const biggest = jumps.reduce((a, b) =>
+        Math.abs(b) > Math.abs(a) ? b : a
+      )
+      dataStatus = 'warning'
+      dataMessage = `Readings look jumpy. Changed ${fmt(biggest)} between two readings.`
+    } else {
+      dataStatus = 'ok'
+      dataMessage = `Last ${recent.length} readings steady, no negative values.`
+    }
+  }
+
+  return {
+    lastDataAt: last ? last.time.toISOString() : null,
+    reportingIntervalMinutes: interval,
+    dailyCounts,
+    dataStatus,
+    dataMessage,
+  }
 }

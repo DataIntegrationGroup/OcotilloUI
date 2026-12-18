@@ -121,3 +121,81 @@ describe('sensor health access', () => {
     expect(can([])).toBe(false)
   })
 })
+
+describe('summarizeSeries', () => {
+  const series = (values: number[], everyHours = 4) =>
+    values.map((value, i) => ({
+      time: new Date(
+        now.getTime() - (values.length - 1 - i) * everyHours * 3_600_000
+      ),
+      value,
+    }))
+
+  it('infers the interval from the gaps and counts readings per day', async () => {
+    const { summarizeSeries } = await import(
+      '@/pages/ocotillo/sensor-health/sensorHealth'
+    )
+    const s = summarizeSeries(series([40, 40.1, 40.2, 40.1, 40]), now)
+    expect(s.reportingIntervalMinutes).toBe(240)
+    expect(s.lastDataAt).toBe(now.toISOString())
+    expect(s.dailyCounts).toHaveLength(14)
+    expect(s.dailyCounts.reduce((n, d) => n + d.received, 0)).toBe(5)
+    expect(s.dataStatus).toBe('ok')
+  })
+
+  it('flags a jump and a negative value', async () => {
+    const { summarizeSeries } = await import(
+      '@/pages/ocotillo/sensor-health/sensorHealth'
+    )
+    expect(summarizeSeries(series([40, 40, 58]), now).dataStatus).toBe(
+      'warning'
+    )
+    expect(summarizeSeries(series([40, -1, 40]), now).dataStatus).toBe(
+      'critical'
+    )
+  })
+
+  it('has no verdict and no last reading for an empty series', async () => {
+    const { summarizeSeries } = await import(
+      '@/pages/ocotillo/sensor-health/sensorHealth'
+    )
+    const s = summarizeSeries([], now, { fallbackIntervalMinutes: 240 })
+    expect(s.lastDataAt).toBeNull()
+    expect(s.dataStatus).toBeNull()
+    expect(s.reportingIntervalMinutes).toBe(240)
+  })
+})
+
+describe('wellntelRowsFromReadings', () => {
+  it('builds one row per well and keeps a silent known well', async () => {
+    const { wellntelRowsFromReadings } = await import(
+      '@/pages/ocotillo/sensor-health/sources/wellntel'
+    )
+    const reading = (h: number, depth: number) => ({
+      pointId: 'WL-0036',
+      wellName: 'Gaume Well',
+      timestamp: new Date(now.getTime() - h * 3_600_000),
+      timestampRaw: '',
+      depth,
+      temperatureC: 21.1,
+      temperatureRaw: 700,
+    })
+    const rows = wellntelRowsFromReadings(
+      [reading(8, 41.2), reading(4, 41.3), reading(0, 41.25)],
+      now
+    )
+    const gaume = rows.find((r) => r.serialNo === 'Gaume Well')
+    expect(gaume).toMatchObject({
+      source: 'live',
+      pointId: 'WL-0036',
+      batteryPercent: null,
+      reportingIntervalMinutes: 240,
+    })
+    expect(evaluate(gaume!, now).status).toBe('ok')
+
+    // Known wells with no readings still get a row, and it fails Reporting.
+    const silent = rows.find((r) => r.serialNo === 'Moss Farms Well')
+    expect(silent?.lastDataAt).toBeNull()
+    expect(evaluate(silent!, now).status).toBe('critical')
+  })
+})
