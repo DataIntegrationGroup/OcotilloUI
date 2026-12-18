@@ -3,7 +3,6 @@
 // the same cursor-style pagination, temperature conversion, and
 // wellname-to-PointID mapping as the original, and can rebuild wellpy's
 // .wcsv export shape.
-import { getAccessToken } from '@/providers/authentik-provider'
 import { settings } from '@/settings'
 
 export interface WellntelReading {
@@ -50,58 +49,24 @@ const toWellntelDatetime = (date: Date) => {
 // wellpy: toc(t) -> fahrenheit = t / 10, celsius = (f - 32) * 5 / 9
 const rawTemperatureToCelsius = (raw: number) => ((raw / 10 - 32) * 5) / 9
 
-// A browser-held key (VITE_WELLNTEL_API_KEY) talks to Wellntel directly. It is
-// for local development only: a key set at build time ships in the bundle.
 export const isWellntelConfigured = () => Boolean(settings.wellntel.api_key)
 
-/** OcotilloAPI's GET /wellntel/readings, which holds the key server-side. */
-export const wellntelProxyUrl = () =>
-  `${settings.ocotillo_api_url.replace(/\/$/, '')}/wellntel/readings`
-
-/** Raised when the request fails; `status` is the HTTP status when there is one. */
-export class WellntelRequestError extends Error {
-  constructor(
-    message: string,
-    readonly status: number | null = null
-  ) {
-    super(message)
-    this.name = 'WellntelRequestError'
-  }
-}
-
 const fetchReadingsPage = async (startCursor: string) => {
-  const direct = isWellntelConfigured()
-  const url = new URL(
-    direct ? `${settings.wellntel.api_url}/readings` : wellntelProxyUrl()
-  )
+  const url = new URL(`${settings.wellntel.api_url}/readings`)
   url.searchParams.set('count', String(PAGE_SIZE))
   url.searchParams.set('start', startCursor)
   url.searchParams.set('order', 'ascending')
 
-  let authorization: string
-  if (direct) {
-    authorization = `Key ${settings.wellntel.api_key}`
-  } else {
-    const token = await getAccessToken()
-    if (!token) {
-      throw new WellntelRequestError('Sign in to load Wellntel readings.', 401)
-    }
-    authorization = `Bearer ${token}`
-  }
-
   const response = await fetch(url, {
-    headers: { accept: 'application/json', Authorization: authorization },
+    headers: {
+      accept: 'application/json',
+      Authorization: `Key ${settings.wellntel.api_key}`,
+    },
   })
 
   if (!response.ok) {
-    const proxyMessage: Record<number, string> = {
-      404: "This Ocotillo API doesn't have the Wellntel proxy yet.",
-      503: 'Wellntel is not configured on the Ocotillo API.',
-    }
-    throw new WellntelRequestError(
-      (!direct && proxyMessage[response.status]) ||
-        `Wellntel API request failed with status ${response.status}.`,
-      response.status
+    throw new Error(
+      `Wellntel API request failed with status ${response.status}.`
     )
   }
 
@@ -133,8 +98,6 @@ const toReading = (record: WellntelApiRecord): WellntelReading | null => {
   }
 }
 
-// Goes straight to Wellntel when a browser key is set, otherwise through the
-// Ocotillo proxy with the signed-in user's token.
 // Port of wellpy's WellntelClient._get_readings: request pages of 1000 in
 // ascending order, advancing the start cursor to the last record's
 // timestamp until it stops moving. Duplicates from the inclusive cursor
@@ -149,6 +112,12 @@ export const fetchWellntelReadings = async ({
   end?: Date | null
   pointId?: string | null
 }): Promise<WellntelReading[]> => {
+  if (!isWellntelConfigured()) {
+    throw new Error(
+      'No Wellntel API key is configured (VITE_WELLNTEL_API_KEY).'
+    )
+  }
+
   const seen = new Set<string>()
   const readings: WellntelReading[] = []
   let cursor = toWellntelDatetime(start)

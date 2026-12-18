@@ -1,114 +1,103 @@
-import { describe, expect, it } from 'vitest'
-import { demoSensorHealthRows } from '@/pages/ocotillo/sensor-health/demoData'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const get = vi.fn()
+vi.mock('@/providers/ocotillo-data-provider', () => ({
+  axiosInstance: { get: (...args: unknown[]) => get(...args) },
+}))
+vi.mock('@/settings', () => ({
+  settings: { ocotillo_api_url: 'https://api.example/' },
+}))
+
+import { demoSensorHealthReport } from '@/pages/ocotillo/sensor-health/demoData'
 import {
-  checkBattery,
-  checkData,
-  checkReporting,
-  compareRows,
-  evaluate,
-  worstStatus,
+  formatElapsed,
+  formatInterval,
+  loadSensorHealth,
+  type SensorHealthReport,
 } from '@/pages/ocotillo/sensor-health/sensorHealth'
 
 const now = new Date('2026-12-17T12:00:00Z')
-const hoursAgo = (h: number) =>
-  new Date(now.getTime() - h * 3_600_000).toISOString()
 
-describe('checkReporting', () => {
-  it('passes within two delivery intervals', () => {
-    const r = checkReporting(
-      { lastDataAt: hoursAgo(7), reportingIntervalMinutes: 240 },
-      now
-    )
-    expect(r.status).toBe('ok')
+const liveReport: SensorHealthReport = {
+  generated_at: now.toISOString(),
+  sources: [
+    {
+      id: 'wellntel',
+      label: 'Wellntel',
+      status: 'ok',
+      sensor_count: 0,
+      message: null,
+    },
+  ],
+  sensors: [],
+}
+
+describe('loadSensorHealth', () => {
+  beforeEach(() => {
+    get.mockReset()
   })
 
-  it('warns past two intervals and goes critical past six', () => {
-    const late = { reportingIntervalMinutes: 240 }
-    expect(
-      checkReporting({ ...late, lastDataAt: hoursAgo(9) }, now).status
-    ).toBe('warning')
-    expect(
-      checkReporting({ ...late, lastDataAt: hoursAgo(25) }, now).status
-    ).toBe('critical')
-  })
-
-  it('scales with the interval, so an hourly sensor is late sooner', () => {
-    const r = checkReporting(
-      { lastDataAt: hoursAgo(3), reportingIntervalMinutes: 60 },
-      now
-    )
-    expect(r.status).toBe('warning')
-  })
-
-  it('is critical when nothing has arrived', () => {
-    const r = checkReporting(
-      { lastDataAt: null, reportingIntervalMinutes: 60 },
-      now
-    )
-    expect(r.status).toBe('critical')
-  })
-})
-
-describe('checkBattery', () => {
-  it.each([
-    [null, 'unknown'],
-    [8, 'critical'],
-    [22, 'warning'],
-    [30, 'ok'],
-  ] as const)('%s%% is %s', (pct, status) => {
-    expect(checkBattery({ batteryPercent: pct }).status).toBe(status)
-  })
-})
-
-describe('checkData', () => {
-  it('passes the adapter verdict through and is unknown without one', () => {
-    expect(
-      checkData({ dataStatus: 'warning', dataMessage: 'x' })
-    ).toMatchObject({
-      status: 'warning',
-      message: 'x',
+  it('reads the one /sensor-health endpoint', async () => {
+    get.mockResolvedValue({ data: liveReport })
+    const loaded = await loadSensorHealth()
+    expect(get).toHaveBeenCalledWith('https://api.example/sensor-health')
+    expect(loaded).toEqual({
+      report: liveReport,
+      isSample: false,
+      reason: null,
     })
-    expect(checkData({ dataStatus: null, dataMessage: null }).status).toBe(
-      'unknown'
-    )
+  })
+
+  it('falls back to sample data when the endpoint is missing', async () => {
+    get.mockImplementation(async () => {
+      throw Object.assign(new Error('nf'), { response: { status: 404 } })
+    })
+    const loaded = await loadSensorHealth()
+    expect(loaded.isSample).toBe(true)
+    expect(loaded.reason).toMatch(/sensor-health/)
+    expect(loaded.report.sensors.length).toBeGreaterThan(0)
+  })
+
+  it('falls back to sample data when no source is configured', async () => {
+    get.mockResolvedValue({
+      data: {
+        ...liveReport,
+        sources: [{ ...liveReport.sources[0], status: 'not_configured' }],
+      },
+    })
+    const loaded = await loadSensorHealth()
+    expect(loaded.isSample).toBe(true)
+    expect(loaded.reason).toMatch(/configured/)
   })
 })
 
-describe('worstStatus', () => {
-  it('ignores unknown unless every check is unknown', () => {
-    expect(worstStatus(['ok', 'unknown'])).toBe('ok')
-    expect(worstStatus(['unknown', 'unknown'])).toBe('unknown')
-    expect(worstStatus(['ok', 'warning', 'critical'])).toBe('critical')
+describe('demoSensorHealthReport', () => {
+  it('covers every status and more than one sensor type', () => {
+    const report = demoSensorHealthReport(now)
+    const statuses = new Set(report.sensors.map((s) => s.status))
+    expect(statuses).toEqual(new Set(['ok', 'warning', 'critical']))
+    expect(new Set(report.sensors.map((s) => s.sensor_type)).size).toBe(2)
+    for (const sensor of report.sensors) {
+      expect(sensor.checks.map((c) => c.key)).toEqual([
+        'reporting',
+        'battery',
+        'data',
+      ])
+    }
   })
 })
 
-describe('evaluate and compareRows', () => {
-  const rows = demoSensorHealthRows(now)
-    .map((r) => evaluate(r, now))
-    .sort(compareRows)
-
-  it('sorts problems first', () => {
-    const ranks = rows.map((r) =>
-      ['critical', 'warning', 'ok', 'unknown'].indexOf(r.status)
-    )
-    expect(ranks).toEqual([...ranks].sort((a, b) => a - b))
-  })
-
-  it('summarises a failing row with its worst check', () => {
-    const silent = rows.find((r) => r.serialNo === 'WN-0001')
-    expect(silent?.status).toBe('critical')
-    expect(silent?.summary).toMatch(/^Not reporting/)
-  })
-
-  it('leaves the summary empty when every check passes', () => {
-    expect(rows.filter((r) => r.status === 'ok').every((r) => !r.summary)).toBe(
-      true
-    )
+describe('formatting', () => {
+  it('formats intervals and elapsed time', () => {
+    expect(formatInterval(240)).toBe('4 h')
+    expect(
+      formatElapsed(new Date(now.getTime() - 90 * 60_000).toISOString(), now)
+    ).toMatch(/h|min/)
   })
 })
 
 describe('sensor health access', () => {
-  it('lets every AMP tier see the page and nobody else', async () => {
+  it('lets viewers and above open the page', async () => {
     const { canAccessResource } = await import('@/utils/accessControl')
     const can = (groups: string[]) =>
       canAccessResource({
@@ -119,83 +108,5 @@ describe('sensor health access', () => {
     expect(can(['AMP.Viewer'])).toBe(true)
     expect(can(['AMP.Admin'])).toBe(true)
     expect(can([])).toBe(false)
-  })
-})
-
-describe('summarizeSeries', () => {
-  const series = (values: number[], everyHours = 4) =>
-    values.map((value, i) => ({
-      time: new Date(
-        now.getTime() - (values.length - 1 - i) * everyHours * 3_600_000
-      ),
-      value,
-    }))
-
-  it('infers the interval from the gaps and counts readings per day', async () => {
-    const { summarizeSeries } = await import(
-      '@/pages/ocotillo/sensor-health/sensorHealth'
-    )
-    const s = summarizeSeries(series([40, 40.1, 40.2, 40.1, 40]), now)
-    expect(s.reportingIntervalMinutes).toBe(240)
-    expect(s.lastDataAt).toBe(now.toISOString())
-    expect(s.dailyCounts).toHaveLength(14)
-    expect(s.dailyCounts.reduce((n, d) => n + d.received, 0)).toBe(5)
-    expect(s.dataStatus).toBe('ok')
-  })
-
-  it('flags a jump and a negative value', async () => {
-    const { summarizeSeries } = await import(
-      '@/pages/ocotillo/sensor-health/sensorHealth'
-    )
-    expect(summarizeSeries(series([40, 40, 58]), now).dataStatus).toBe(
-      'warning'
-    )
-    expect(summarizeSeries(series([40, -1, 40]), now).dataStatus).toBe(
-      'critical'
-    )
-  })
-
-  it('has no verdict and no last reading for an empty series', async () => {
-    const { summarizeSeries } = await import(
-      '@/pages/ocotillo/sensor-health/sensorHealth'
-    )
-    const s = summarizeSeries([], now, { fallbackIntervalMinutes: 240 })
-    expect(s.lastDataAt).toBeNull()
-    expect(s.dataStatus).toBeNull()
-    expect(s.reportingIntervalMinutes).toBe(240)
-  })
-})
-
-describe('wellntelRowsFromReadings', () => {
-  it('builds one row per well and keeps a silent known well', async () => {
-    const { wellntelRowsFromReadings } = await import(
-      '@/pages/ocotillo/sensor-health/sources/wellntel'
-    )
-    const reading = (h: number, depth: number) => ({
-      pointId: 'WL-0036',
-      wellName: 'Gaume Well',
-      timestamp: new Date(now.getTime() - h * 3_600_000),
-      timestampRaw: '',
-      depth,
-      temperatureC: 21.1,
-      temperatureRaw: 700,
-    })
-    const rows = wellntelRowsFromReadings(
-      [reading(8, 41.2), reading(4, 41.3), reading(0, 41.25)],
-      now
-    )
-    const gaume = rows.find((r) => r.serialNo === 'Gaume Well')
-    expect(gaume).toMatchObject({
-      source: 'live',
-      pointId: 'WL-0036',
-      batteryPercent: null,
-      reportingIntervalMinutes: 240,
-    })
-    expect(evaluate(gaume!, now).status).toBe('ok')
-
-    // Known wells with no readings still get a row, and it fails Reporting.
-    const silent = rows.find((r) => r.serialNo === 'Moss Farms Well')
-    expect(silent?.lastDataAt).toBeNull()
-    expect(evaluate(silent!, now).status).toBe('critical')
   })
 })
