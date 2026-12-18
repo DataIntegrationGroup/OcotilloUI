@@ -17,4 +17,5 @@ export type WellBundle = {
   observations: readonly Partial<IObservation>[]
   sensorDeployments: SensorDeploymentRow[]
   sampleMethodsBySampleId: Record<number, string>
+  sampleContactsBySampleId: Record<string, IContact | null>
 }

@@ -398,6 +398,7 @@
   ],
   "options": {
     "standalone": false,
-    "includeOwnerPage": false
+    "includeOwnerPage": false,
+    "includeConfidentialContacts": true
   }
 }

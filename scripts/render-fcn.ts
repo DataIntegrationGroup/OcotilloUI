@@ -13,12 +13,14 @@
  *
  * renders every frozen fixture twice (<name>-72.pdf, <name>-150.pdf: the raster
  * resolution each is compared at), each with the fixture's fixed `printedAt`
- * (`withFixedNow`), and writes <dir>/manifest.json.
+ * passed as the component's `printedAt` prop (BDMS-1634; the render is also
+ * wrapped in `withFixedNow` for any other wall-clock reads), and writes
+ * <dir>/manifest.json.
  * `node scripts/fcn-diff.mjs <before> <after>` compares two such directories.
  *
- * Page contract at this cut: the legacy packet always prints four pages per
- * sheet, so a fixture's expected page count is sheets × 4 (a one-well batch is
- * 4, 12-batch-three-mixed is 12).
+ * Page contract at this cut (BDMS-1634): the parity packet prints ONE page per
+ * sheet, so a fixture's expected page count is sheets × 1 (a one-well batch is
+ * 1, 12-batch-three-mixed is 3). The owner page arrives with BDMS-1635.
  */
 
 import { spawnSync } from 'node:child_process'
@@ -36,20 +38,24 @@ import type { IContact, IWell } from '@/interfaces/ocotillo'
 const loadApp = async () => ({
   ...(await import('../src/components/pdf/FieldCompilationNotesPdf')),
   ...(await import('../src/components/pdf/OcotilloDocument')),
+  ...(await import('../src/components/pdf/chemistry/wellQrCode')),
+  ...(await import('../src/components/pdf/fonts')),
 })
 type App = Awaited<ReturnType<typeof loadApp>>
 let FieldCompilationNotesPdf: App['FieldCompilationNotesPdf']
 let OcotilloDocument: App['OcotilloDocument']
+let buildWellMapsQrDataUrl: App['buildWellMapsQrDataUrl']
+let loadPdfFonts: App['loadPdfFonts']
 
 const REPO_ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const require = createRequire(import.meta.url)
 const REACT_PDF_VERSION = require('@react-pdf/renderer/package.json').version as string
 
 // ─── Clock (decision D3=A) ─────────────────────────────────────────────────
-// The monolith derives `exportDate` from `new Date()` internally; there is no
-// `printedAt` prop at this cut. Rendering a pair across midnight would differ
-// on every page for no real reason, so pin the clock per fixture
-// (`fixture.printedAt`, a fixture-only field).
+// BDMS-1634 gives the component a real `printedAt` prop (default: wall clock),
+// and the harness pins it per fixture (`fixture.printedAt`). The Date stub
+// stays as a belt-and-braces pin for any other wall-clock read during render;
+// rendering a pair across midnight would differ on every page otherwise.
 const RealDate = globalThis.Date
 
 async function withFixedNow<T>(iso: string, fn: () => Promise<T>): Promise<T> {
@@ -86,14 +92,17 @@ type FixtureSheet = {
   observations: unknown[]
   sensorDeployments: unknown[]
   sampleMethodsBySampleId?: Record<number, string>
+  sampleContactsBySampleId?: Record<string, IContact | null>
   /** Repo-relative PNG path, or null for "Hydrograph unavailable". */
   hydrograph?: string | null
+  /** Explicit page-1 QR override (data URI); when omitted it is built from the well coordinates. */
+  mapsQrDataUrl?: string | null
 }
-/** Only the keys the legacy component still accepts are read. */
+/** Only the keys the component still accepts are read. */
 type FixtureOptions = {
   standalone: boolean
-  /** Retained in the fixture JSON for when 1633b/1634 reintroduces the page.
-   *  The legacy component has no owner page, so this is inert here. */
+  /** Retained in the fixture JSON for continuity; the owner page is BDMS-1635,
+   *  so this is inert here. */
   includeOwnerPage?: boolean
   includeConfidentialContacts?: boolean
 }
@@ -107,14 +116,14 @@ type Fixture = FixtureSheet & {
 }
 
 /**
- * The props the app passes for one well, from frozen data. Everything the
- * reference script derived for FieldSheetDocument (owner page, QR data URLs,
- * compilation model, year span, staff lookup) is absent: the legacy component
- * reads only these nine props.
+ * The props the app passes for one well, from frozen data. `printedAt` comes
+ * from the fixture (BDMS-1634); `hydrographImage` is accepted but not printed
+ * on page 1 (the owner page that used it is BDMS-1635).
  */
 const fixtureSheet = async (
   sheet: FixtureSheet,
   options: FixtureOptions,
+  printedAt: string,
   key?: number
 ) =>
   createElement(FieldCompilationNotesPdf, {
@@ -128,14 +137,22 @@ const fixtureSheet = async (
       ? `data:image/png;base64,${(await readFile(path.join(REPO_ROOT, sheet.hydrograph))).toString('base64')}`
       : null,
     sampleMethodsBySampleId: sheet.sampleMethodsBySampleId ?? {},
-    includeConfidentialContacts: options.includeConfidentialContacts ?? true,
+    sampleContactsBySampleId: sheet.sampleContactsBySampleId,
+    mapsQrDataUrl:
+      sheet.mapsQrDataUrl !== undefined
+        ? sheet.mapsQrDataUrl
+        : await buildWellMapsQrDataUrl(sheet.well),
+    includeConfidentialContacts: options.includeConfidentialContacts === true,
     standalone: options.standalone,
+    printedAt: new Date(printedAt),
   } as any)
 
 const fixtureDocument = async (fixture: Fixture) => {
   const sheets = fixture.batch ?? [fixture]
   const elements = await Promise.all(
-    sheets.map((sheet, i) => fixtureSheet(sheet, fixture.options, i))
+    sheets.map((sheet, i) =>
+      fixtureSheet(sheet, fixture.options, fixture.printedAt, i)
+    )
   )
   // Standalone: the component is the document. Embedded: bare pages inside a
   // parent document, as the batch export renders them.
@@ -148,7 +165,8 @@ const fixtureDocument = async (fixture: Fixture) => {
       )
 }
 
-const PAGES_PER_SHEET = 4
+// BDMS-1634: page-1 parity collapses the packet to one page per sheet.
+const PAGES_PER_SHEET = 1
 
 async function renderFixtures(dir: string, out: string): Promise<void> {
   await fs.mkdir(out, { recursive: true })
@@ -163,7 +181,7 @@ async function renderFixtures(dir: string, out: string): Promise<void> {
       await readFile(path.join(dir, file), 'utf8')
     ) as Fixture
     const files: Record<string, number> = {}
-    // Page contract: the legacy packet prints four pages per sheet.
+    // Page contract (BDMS-1634): one page per sheet; owner page is BDMS-1635.
     const expectedPages = (fixture.batch ?? [fixture]).length * PAGES_PER_SHEET
     // Two renders: each is rasterised at its own resolution, and the pair
     // doubles as a determinism check.
@@ -211,7 +229,9 @@ async function renderFixtures(dir: string, out: string): Promise<void> {
   if (wrongPageCounts.length) {
     throw new Error(`page contract broken:\n  ${wrongPageCounts.join('\n  ')}`)
   }
-  console.log(`Page contract: every sheet prints ${PAGES_PER_SHEET} pages`)
+  console.log(
+    `Page contract: every sheet prints ${PAGES_PER_SHEET} page(s) (BDMS-1634)`
+  )
 }
 
 async function main(): Promise<void> {
@@ -228,7 +248,8 @@ async function main(): Promise<void> {
     )
     process.exit(run.status ?? 1)
   }
-  ;({ FieldCompilationNotesPdf, OcotilloDocument } = await loadApp())
+  ;({ FieldCompilationNotesPdf, OcotilloDocument, buildWellMapsQrDataUrl, loadPdfFonts } = await loadApp())
+  await loadPdfFonts()
 
   const fixturesArg = argValue('--fixtures')
   if (!fixturesArg) {

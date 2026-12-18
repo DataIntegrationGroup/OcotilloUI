@@ -394,6 +394,7 @@
   "hydrograph": "scripts/fcn-fixtures/hydrograph.png",
   "options": {
     "standalone": false,
-    "includeOwnerPage": false
+    "includeOwnerPage": false,
+    "includeConfidentialContacts": true
   }
 }

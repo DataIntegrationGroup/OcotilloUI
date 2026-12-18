@@ -1,0 +1,24 @@
+export const PAGE_WIDTH = 612
+export const PAGE_MARGIN = 28
+export const CONTENT_WIDTH = PAGE_WIDTH - PAGE_MARGIN * 2
+export const TOP_MAIN_WIDTH = 442
+export const IDENT_QR_RESERVE = 52 + 8
+export const KV_LABEL_GAP = 3
+export const CONTACT_GAP = 8
+export const EQ_NAME_WIDTH = 94
+export const EQ_NAME_GAP = 7
+export const EQ_MAIN_WIDTH = 443.5
+export const RULED_LABEL_WIDTH = 74
+export const RULED_RIGHT_INSET = 3.05
+export const RULED_BOX_INSET = 1.5 + 6
+export const RULE_WIDTH = 0.75
+export const PHOTO_WIDTH = 104
+
+export const CONTACT_CARD_WIDTH = (TOP_MAIN_WIDTH - CONTACT_GAP) / 2
+export const CONTACT_WIDE_CARD_WIDTH = (CONTENT_WIDTH - CONTACT_GAP) / 2
+export const EQ_MAIN_HEIGHT = 19
+export const EQ_LINE_GAP = 0.5
+export const RULED_AREA_BOX_PADDING = 6
+export const NM_BAND_WIDTH = CONTENT_WIDTH
+export const NM_BAND_PADDING = 5
+export const NM_PREV_GAP = 8
