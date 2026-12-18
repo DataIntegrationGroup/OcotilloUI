@@ -129,14 +129,6 @@ const CHECKS = [
     validate: (d) => (Array.isArray(d?.value) ? null : 'no `value` array'),
   },
   {
-    name: 'Diver-Hub API (swagger)',
-    source: 'src/settings.tsx (diverhub.api_url)',
-    critical: false,
-    url: 'https://diver-hub.com/api/swagger/v1/swagger.json',
-    expect: 'json',
-    validate: (d) => (d?.paths ? null : 'swagger has no paths'),
-  },
-  {
     name: 'Wellntel analytics API (reachability only, keyed)',
     source: 'src/settings.tsx (wellntel.api_url)',
     critical: false,
