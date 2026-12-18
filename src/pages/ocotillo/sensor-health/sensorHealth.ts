@@ -31,6 +31,8 @@ export interface SensorHealthRow {
   reporting_interval_minutes: number
   last_data_at: string | null
   battery_percent: number | null
+  /** Volts, for sensors that report voltage instead of charge. */
+  battery_voltage: number | null
   status: HealthStatus
   summary: string
   checks: SensorHealthCheck[]

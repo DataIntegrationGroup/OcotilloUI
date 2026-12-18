@@ -102,11 +102,24 @@ const METER_TONE: Record<HealthStatus, string> = {
 
 function BatteryMeter({ row }: { row: SensorHealthRow }) {
   const percent = row.battery_percent
-  if (percent === null) {
-    return <span className="text-muted-foreground">—</span>
-  }
   const status =
     row.checks.find((c) => c.key === 'battery')?.status ?? 'unknown'
+  if (percent === null) {
+    if (row.battery_voltage === null) {
+      return <span className="text-muted-foreground">—</span>
+    }
+    return (
+      <span
+        className={cn(
+          'tabular-nums',
+          status === 'critical' && 'text-destructive',
+          status === 'warning' && 'text-warning'
+        )}
+      >
+        {row.battery_voltage.toFixed(1)} V
+      </span>
+    )
+  }
   return (
     <div className="flex items-center gap-2">
       <div

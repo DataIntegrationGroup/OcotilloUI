@@ -59,9 +59,10 @@ function row(now: Date, s: Sample): SensorHealthRow {
   const { hoursAgo, diver, ...rest } = s
   return {
     source_id: diver ? 'sample-diver' : 'sample-wellntel',
-    sensor_type: diver ? 'Van Essen Diver' : 'Wellntel acoustic',
+    sensor_type: diver ? 'Pressure Transducer' : 'Acoustic Sounder',
     thing_id: null,
     installed_on: null,
+    battery_voltage: null,
     reporting_interval_minutes: diver ? 60 : 240,
     last_data_at: ago(now, hoursAgo),
     daily_counts: days(now, diver ? 24 : 6),
@@ -140,6 +141,7 @@ export function demoSensorHealthReport(now: Date): SensorHealthReport {
       point_id: 'XX-0104',
       serial_no: 'WN-0004',
       battery_percent: null,
+      battery_voltage: 3.5,
       status: 'warning',
       summary: 'Late. Last reading 14 h ago, expected every 4 h.',
       checks: [
@@ -148,7 +150,11 @@ export function demoSensorHealthReport(now: Date): SensorHealthReport {
           'warning',
           'Late. Last reading 14 h ago, expected every 4 h.'
         ),
-        check('battery', 'unknown', "This sensor doesn't report its battery."),
+        check(
+          'battery',
+          'unknown',
+          '3.5 V. No low-battery threshold is set for this sensor.'
+        ),
         ok('data', 'Last 6 readings steady, no negative values.'),
       ],
       daily_counts: days(now, 6, { 0: 1 }),
@@ -187,11 +193,16 @@ export function demoSensorHealthReport(now: Date): SensorHealthReport {
       point_id: 'XX-0109',
       serial_no: 'WN-0009',
       battery_percent: null,
+      battery_voltage: 3.6,
       status: 'ok',
       summary: '',
       checks: [
         ok('reporting', 'Last reading 2 h ago, on schedule (every 4 h).'),
-        check('battery', 'unknown', "This sensor doesn't report its battery."),
+        check(
+          'battery',
+          'unknown',
+          '3.6 V. No low-battery threshold is set for this sensor.'
+        ),
         ok('data', 'Last 6 readings steady, no negative values.'),
       ],
     }),
