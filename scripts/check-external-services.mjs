@@ -81,10 +81,12 @@ const CHECKS = [
     validate: (d) => (d?.properties ? null : 'no properties in queryables'),
   },
   {
-    name: 'USGS NWIS site link',
+    // NWISWeb (/nwis/uv) is being retired; links go to the Monitoring
+    // Location Page instead (src/utils/usgsMonitoringLocationUrl.ts).
+    name: 'USGS monitoring location page link',
     source: 'src/pages/ocotillo/thing-id-link/list.tsx',
     critical: false,
-    url: `https://waterdata.usgs.gov/nwis/uv?site_no=${USGS_SITE_NO}`,
+    url: `https://waterdata.usgs.gov/monitoring-location/USGS-${USGS_SITE_NO}/`,
     expect: 'any',
   },
   {
