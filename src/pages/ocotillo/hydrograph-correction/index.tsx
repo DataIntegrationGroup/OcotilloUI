@@ -49,10 +49,6 @@ import {
   uploadingProgress,
 } from './publishProgress'
 import { useWellSeries } from './useWellSeries'
-import {
-  DiverHubIngestDialog,
-  type DiverHubIngestResult,
-} from './DiverHubIngestDialog'
 import { IObservation, IWell } from '@/interfaces/ocotillo'
 import { TransducerObservationWithBlockResponse } from '@/generated/types.gen'
 import {
@@ -101,7 +97,6 @@ import {
   DEMO_WELLNTEL_FILE_NAME,
   DEMO_WELLNTEL_MANUAL_OBSERVATIONS,
   DEMO_WELLNTEL_WELL_NAME,
-  INGEST_DIVER_MANUAL_OBSERVATIONS,
   INGEST_WELLNTEL_MANUAL_OBSERVATIONS,
 } from './demoData'
 
@@ -138,9 +133,9 @@ const DEMO_CONFIG: Record<
 
 const DEMO_KINDS = Object.keys(DEMO_CONFIG) as DemoKind[]
 
-type IngestKind = 'wellntel' | 'diverhub'
+type IngestKind = 'wellntel'
 
-const INGEST_KINDS: IngestKind[] = ['wellntel', 'diverhub']
+const INGEST_KINDS: IngestKind[] = ['wellntel']
 
 // Stable identities so an unresolved query does not remount the workbench.
 const EMPTY_MANUAL_ROWS: IObservation[] = []
@@ -148,7 +143,6 @@ const EMPTY_TRANSDUCER_ROWS: TransducerObservationWithBlockResponse[] = []
 
 const INGEST_LABELS: Record<IngestKind, string> = {
   wellntel: 'Ingest Wellntel',
-  diverhub: 'Ingest Diver-HUB',
 }
 
 // The ingest-dialog demos generate synthetic readings, so they use manual
@@ -157,7 +151,6 @@ const INGEST_DEMO_MANUAL_OBSERVATIONS: Partial<
   Record<DemoKind, typeof DEMO_MANUAL_OBSERVATIONS>
 > = {
   wellntel: INGEST_WELLNTEL_MANUAL_OBSERVATIONS,
-  diver: INGEST_DIVER_MANUAL_OBSERVATIONS,
 }
 
 interface PublishSuccess {
@@ -201,7 +194,6 @@ export const HydrographCorrectionPage = () => {
   const [isLoadingDemo, setIsLoadingDemo] = useState(false)
   const [demoKind, setDemoKind] = useState<DemoKind | null>(null)
   const [isIngestDialogOpen, setIsIngestDialogOpen] = useState(false)
-  const [isDiverHubDialogOpen, setIsDiverHubDialogOpen] = useState(false)
   const [selectedDemoKind, setSelectedDemoKind] =
     useState<DemoKind>('transducer')
   const [demoMenuAnchor, setDemoMenuAnchor] = useState<HTMLElement | null>(
@@ -780,17 +772,6 @@ export const HydrographCorrectionPage = () => {
     })
   }
 
-  const handleDiverHubIngested = (result: DiverHubIngestResult) => {
-    setIsDiverHubDialogOpen(false)
-    applyExternalIngest(result, {
-      demoKindWhenUnbound: 'diver',
-      sourceLabel: `Diver-HUB API (${result.wellName})`,
-      delimiter: 'diver-hub-api',
-      timeColumn: 'ts',
-      valueColumn: 'depth to water (gs)',
-    })
-  }
-
   const handleInitialUpload = async (file?: File) => {
     if (!file) return
 
@@ -935,11 +916,7 @@ export const HydrographCorrectionPage = () => {
                     <ButtonGroup variant="outlined">
                       <Button
                         startIcon={<CloudDownload />}
-                        onClick={() =>
-                          selectedIngestKind === 'wellntel'
-                            ? setIsIngestDialogOpen(true)
-                            : setIsDiverHubDialogOpen(true)
-                        }
+                        onClick={() => setIsIngestDialogOpen(true)}
                       >
                         {INGEST_LABELS[selectedIngestKind]}
                       </Button>
@@ -1234,12 +1211,6 @@ export const HydrographCorrectionPage = () => {
         open={isIngestDialogOpen}
         onClose={() => setIsIngestDialogOpen(false)}
         onIngested={handleWellntelIngested}
-      />
-
-      <DiverHubIngestDialog
-        open={isDiverHubDialogOpen}
-        onClose={() => setIsDiverHubDialogOpen(false)}
-        onIngested={handleDiverHubIngested}
       />
     </Box>
   )
