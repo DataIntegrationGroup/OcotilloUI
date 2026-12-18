@@ -7,6 +7,7 @@ import { IThingIdLink } from '@/interfaces/ocotillo'
 import { actionColumnDef, idColumnDef } from '@/components/CommonColumnDefs'
 import { ExternalLink, ListPage } from '@/components'
 import { osePodQueryUrl } from '@/hooks/useOSEPODInfo'
+import { usgsMonitoringLocationUrl } from '@/utils/usgsMonitoringLocationUrl'
 
 export const ThingIdLinkList = () => {
   const { dataGridProps } = useDataGrid({
@@ -45,9 +46,7 @@ export const ThingIdLinkList = () => {
 
           if (params.row.alternate_organization === 'USGS') {
             return (
-              <ExternalLink
-                href={`https://waterdata.usgs.gov/nwis/uv?site_no=${s}`}
-              >
+              <ExternalLink href={usgsMonitoringLocationUrl(s)}>
                 {s}
               </ExternalLink>
             )
