@@ -112,20 +112,16 @@ export function SensorHealthTable({
         header: ({ column }) => (
           <DataTableColumnHeader column={column} title="Sensor" />
         ),
+        // One line: the serial is in the expanded row and still searchable.
         cell: ({ row }) => (
-          <div className="flex flex-col">
-            <span className="flex items-center gap-1.5">
-              {row.original.sensor_type}
-              {isSample ? (
-                <Badge variant="outline" className="h-4 px-1.5 text-[10px]">
-                  Sample
-                </Badge>
-              ) : null}
-            </span>
-            <span className="text-muted-foreground text-xs">
-              {row.original.serial_no}
-            </span>
-          </div>
+          <span className="flex items-center gap-1.5 whitespace-nowrap">
+            {row.original.sensor_type}
+            {isSample ? (
+              <Badge variant="outline" className="h-4 px-1.5 text-[10px]">
+                Sample
+              </Badge>
+            ) : null}
+          </span>
         ),
         filterFn: 'equalsString',
         meta: {
@@ -178,7 +174,10 @@ export function SensorHealthTable({
           ),
         enableSorting: false,
         enableColumnFilter: false,
-        meta: { label: "What's wrong", cellClassName: 'max-w-0 truncate' },
+        meta: {
+          label: "What's wrong",
+          cellClassName: 'max-w-0 truncate whitespace-nowrap',
+        },
       },
     ],
     [now, isSample, sensorTypes]
