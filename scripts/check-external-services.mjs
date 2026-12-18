@@ -9,6 +9,10 @@
 // Exits 1 if any check marked `critical` fails. A non-critical failure (an
 // outbound link, or a keyed API we can only reach) is printed as WARN.
 //
+// CD_staging.yml and CD_production.yml run it as a release gate: a critical
+// failure stops the deploy. Mark a check critical only if the UI is broken
+// without that service, because a critical flake blocks a release.
+//
 // Why this exists: BDMS-1679. OSE renamed its ArcGIS service, ArcGIS answered
 // HTTP 200 with an `error` body, the OSE POD card broke, and no smoke test,
 // Cypress run, or click-through noticed, because none of them call anything
