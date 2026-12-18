@@ -96,7 +96,9 @@ const CHECKS = [
     validate: (d) =>
       Number.isFinite(Number(d?.value)) ? null : `no numeric elevation (value=${d?.value})`,
   },
-  ...['USGSImageryOnly', 'USGSImageryTopo', 'USGSTopo', 'USGSShadedReliefOnly'].map(
+  // USGSImageryTopo was retired after 2026-11-16 (BDMS-1680); "Satellite +
+  // Labels" is now USGSImageryOnly with OpenFreeMap labels on top.
+  ...['USGSImageryOnly', 'USGSTopo', 'USGSShadedReliefOnly'].map(
     (svc) => ({
       name: `National Map basemap tile (${svc})`,
       source: 'src/basemaps.ts',
@@ -113,6 +115,17 @@ const CHECKS = [
     expect: 'json',
     validate: (d) => (Array.isArray(d?.layers) ? null : 'style has no layers'),
   })),
+  {
+    name: 'OpenFreeMap vector tiles (Satellite + Labels)',
+    source: 'src/basemaps.ts (OPENFREEMAP_VECTOR_URL)',
+    critical: true,
+    url: `${OPENFREEMAP}/planet`,
+    expect: 'json',
+    validate: (d) =>
+      Array.isArray(d?.tiles) && d.tiles.length > 0
+        ? null
+        : 'TileJSON has no tiles',
+  },
   {
     name: 'OpenFreeMap glyphs (Noto Sans Regular)',
     source: 'src/basemaps.ts',
