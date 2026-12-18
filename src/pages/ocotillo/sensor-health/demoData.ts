@@ -86,7 +86,8 @@ export function demoSensorHealthReport(now: Date): SensorHealthReport {
       hoursAgo: 98,
       point_id: 'XX-0101',
       serial_no: 'WN-0001',
-      battery_percent: 62,
+      battery_percent: null,
+      battery_voltage: 3.6,
       status: 'critical',
       summary: 'Not reporting. Last reading 4 days ago, expected every 4 h.',
       checks: [
@@ -95,39 +96,48 @@ export function demoSensorHealthReport(now: Date): SensorHealthReport {
           'critical',
           'Not reporting. Last reading 4 days ago, expected every 4 h.'
         ),
-        ok('battery', '62%.'),
+        check(
+          'battery',
+          'unknown',
+          '3.6 V. No low-battery threshold is set for this sensor.'
+        ),
         ok('data', 'Last 6 readings steady, no negative values.'),
       ],
       daily_counts: days(now, 6, { 4: 3, 3: 0, 2: 0, 1: 0, 0: 0 }),
       next_step:
-        'It stopped with a healthy battery, which usually means the gateway lost power or cell signal. Check the gateway on the next site visit.',
+        'It stopped with the battery at 3.6 V, which usually means the gateway lost power or cell signal. Check the gateway on the next site visit.',
     }),
     row(now, {
       diver: true,
       hoursAgo: 0.6,
       point_id: 'XX-0102',
       serial_no: 'DV-0002',
-      battery_percent: 8,
+      battery_percent: null,
       status: 'critical',
-      summary: 'Battery critically low (8%).',
+      summary: 'Readings look wrong. 4 of the last 6 are negative.',
       checks: [
         ok('reporting', 'Last reading 36 min ago, on schedule (every 1 h).'),
-        check('battery', 'critical', 'Battery critically low (8%).'),
-        ok('data', 'Last 6 readings steady, no negative values.'),
+        check('battery', 'unknown', "Diver-HUB doesn't report battery."),
+        check(
+          'data',
+          'critical',
+          'Readings look wrong. 4 of the last 6 are negative.'
+        ),
       ],
-      next_step: 'Bring a replacement Diver on the next visit.',
+      next_step:
+        'Negative depth usually means the cable length or reference changed. Check the Diver-HUB settings for this point.',
     }),
     row(now, {
       diver: true,
       hoursAgo: 0.4,
       point_id: 'XX-0103',
       serial_no: 'DV-0003',
-      battery_percent: 71,
+      battery_percent: null,
       status: 'warning',
       summary: 'Readings look jumpy. Changed 38.0 ft between two readings.',
       checks: [
         ok('reporting', 'Last reading 24 min ago, on schedule (every 1 h).'),
-        ok('battery', '71%.'),
+        check('battery', 'unknown', "Diver-HUB doesn't report battery."),
         check(
           'data',
           'warning',
@@ -161,15 +171,19 @@ export function demoSensorHealthReport(now: Date): SensorHealthReport {
     }),
     row(now, {
       diver: true,
-      hoursAgo: 0.5,
+      hoursAgo: 3,
       point_id: 'XX-0105',
       serial_no: 'DV-0005',
-      battery_percent: 22,
+      battery_percent: null,
       status: 'warning',
-      summary: 'Battery low (22%).',
+      summary: 'Late. Last reading 3 h ago, expected every 1 h.',
       checks: [
-        ok('reporting', 'Last reading 30 min ago, on schedule (every 1 h).'),
-        check('battery', 'warning', 'Battery low (22%).'),
+        check(
+          'reporting',
+          'warning',
+          'Late. Last reading 3 h ago, expected every 1 h.'
+        ),
+        check('battery', 'unknown', "Diver-HUB doesn't report battery."),
         ok('data', 'Last 6 readings steady, no negative values.'),
       ],
     }),
@@ -178,12 +192,12 @@ export function demoSensorHealthReport(now: Date): SensorHealthReport {
       hoursAgo: 0.3,
       point_id: 'XX-0108',
       serial_no: 'DV-0008',
-      battery_percent: 88,
+      battery_percent: null,
       status: 'ok',
       summary: '',
       checks: [
         ok('reporting', 'Last reading 18 min ago, on schedule (every 1 h).'),
-        ok('battery', '88%.'),
+        check('battery', 'unknown', "Diver-HUB doesn't report battery."),
         ok('data', 'Last 6 readings steady, no negative values.'),
       ],
     }),

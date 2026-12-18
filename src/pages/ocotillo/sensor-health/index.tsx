@@ -6,136 +6,27 @@
 
 import { useQuery } from '@tanstack/react-query'
 import {
-  type ColumnDef,
-  getCoreRowModel,
-  useReactTable,
-} from '@tanstack/react-table'
-import {
   AlertTriangleIcon,
-  CheckIcon,
-  ChevronDownIcon,
-  ClockIcon,
   ExternalLinkIcon,
-  HelpCircleIcon,
   RefreshCwIcon,
 } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import { Link as RouterLink } from 'react-router'
-import { DataTable } from '@/components/DataTable/DataTable'
+import { ListPageShell } from '@/components/ListPageShell'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent } from '@/components/ui/card'
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from '@/components/ui/collapsible'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
-import { Separator } from '@/components/ui/separator'
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from '@/components/ui/sheet'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { cn } from '@/lib/utils'
+import { STATUS_BADGE_CLASS, STATUS_ICON } from './parts'
+import { SensorHealthTable } from './SensorHealthTable'
 import {
-  formatElapsed,
   formatInterval,
-  type HealthStatus,
   loadSensorHealth,
-  STATUS_LABEL,
   type SensorHealthRow,
+  STATUS_LABEL,
 } from './sensorHealth'
 
-type StatusFilter = 'all' | 'critical' | 'warning' | 'ok'
-const ALL_TYPES = '__all__'
-
 const rowKey = (row: SensorHealthRow) => `${row.source_id}:${row.serial_no}`
-
-const STATUS_BADGE_CLASS: Record<HealthStatus, string> = {
-  critical: 'border-destructive/30 bg-destructive/10 text-destructive',
-  warning: 'border-warning/50 bg-warning/15 text-foreground',
-  ok: 'border-success/30 bg-success/10 text-success',
-  unknown: 'border-border bg-muted text-muted-foreground',
-}
-
-const STATUS_ICON: Record<HealthStatus, typeof CheckIcon> = {
-  critical: AlertTriangleIcon,
-  warning: ClockIcon,
-  ok: CheckIcon,
-  unknown: HelpCircleIcon,
-}
-
-function StatusBadge({
-  status,
-  className,
-}: {
-  status: HealthStatus
-  className?: string
-}) {
-  const Icon = STATUS_ICON[status]
-  return (
-    <Badge
-      variant="outline"
-      className={cn(STATUS_BADGE_CLASS[status], className)}
-    >
-      <Icon data-icon="inline-start" aria-hidden />
-      {STATUS_LABEL[status]}
-    </Badge>
-  )
-}
-
-const METER_TONE: Record<HealthStatus, string> = {
-  critical: 'bg-destructive',
-  warning: 'bg-warning',
-  ok: 'bg-foreground/60',
-  unknown: 'bg-foreground/60',
-}
-
-function BatteryMeter({ row }: { row: SensorHealthRow }) {
-  const percent = row.battery_percent
-  const status =
-    row.checks.find((c) => c.key === 'battery')?.status ?? 'unknown'
-  if (percent === null) {
-    if (row.battery_voltage === null) {
-      return <span className="text-muted-foreground">—</span>
-    }
-    return (
-      <span
-        className={cn(
-          'tabular-nums',
-          status === 'critical' && 'text-destructive',
-          status === 'warning' && 'text-warning'
-        )}
-      >
-        {row.battery_voltage.toFixed(1)} V
-      </span>
-    )
-  }
-  return (
-    <div className="flex items-center gap-2">
-      <div
-        className="h-1.5 w-12 overflow-hidden rounded-full bg-muted"
-        role="img"
-        aria-label={`Battery ${Math.round(percent)}%`}
-      >
-        <div
-          className={cn('h-full', METER_TONE[status])}
-          style={{ width: `${percent}%` }}
-        />
-      </div>
-      <span className="tabular-nums">{Math.round(percent)}%</span>
-    </div>
-  )
-}
 
 function ReadingsStrip({ row }: { row: SensorHealthRow }) {
   const perDay = Math.round((24 * 60) / row.reporting_interval_minutes)
@@ -187,20 +78,36 @@ function ReadingsStrip({ row }: { row: SensorHealthRow }) {
   )
 }
 
+function DetailCard({
+  title,
+  children,
+  className,
+}: {
+  title: string
+  children: ReactNode
+  className?: string
+}) {
+  return (
+    <Card size="sm" className={className}>
+      <CardHeader>
+        <CardTitle>{title}</CardTitle>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-3 text-sm">
+        {children}
+      </CardContent>
+    </Card>
+  )
+}
+
+/** Shown in the expanded row, as Contacts shows email, phone and address. */
 function SensorDetail({ row }: { row: SensorHealthRow }) {
   return (
-    <div className="flex flex-col gap-5 overflow-y-auto px-4 pb-6">
-      <StatusBadge status={row.status} className="h-6 px-2.5 text-sm" />
-
-      <section className="flex flex-col">
-        <h3 className="mb-1 font-medium text-sm">Checks</h3>
+    <div className="grid gap-4 p-4 lg:grid-cols-3">
+      <DetailCard title="Checks">
         {row.checks.map((check) => {
           const Icon = STATUS_ICON[check.status]
           return (
-            <div
-              key={check.key}
-              className="flex gap-3 border-b py-3 last:border-b-0"
-            >
+            <div key={check.key} className="flex gap-3">
               <span
                 className={cn(
                   'flex size-7 shrink-0 items-center justify-center rounded-md border',
@@ -221,78 +128,69 @@ function SensorDetail({ row }: { row: SensorHealthRow }) {
             </div>
           )
         })}
-      </section>
+      </DetailCard>
 
-      <ReadingsStrip row={row} />
-
-      {row.next_step && (
-        <Card size="sm">
-          <CardContent className="flex flex-col gap-1">
+      <DetailCard title="Readings">
+        <ReadingsStrip row={row} />
+        {row.next_step ? (
+          <div className="flex flex-col gap-1 rounded-md border bg-muted/40 p-3">
             <span className="font-medium">Suggested next step</span>
             <span className="text-muted-foreground">{row.next_step}</span>
-          </CardContent>
-        </Card>
-      )}
+          </div>
+        ) : null}
+      </DetailCard>
 
-      <div className="flex flex-wrap gap-2">
-        {row.thing_id ? (
-          <Button asChild>
-            <RouterLink to={`/ocotillo/well/show/${row.thing_id}`}>
+      <DetailCard title={`Sensor (${row.vendor_name})`}>
+        <dl className="grid grid-cols-2 gap-x-6 gap-y-1.5">
+          {[
+            { label: 'Type', value: row.sensor_type },
+            { label: 'Serial', value: row.serial_no },
+            { label: 'Installed', value: row.installed_on ?? '—' },
+            {
+              label: 'Delivers every',
+              value: formatInterval(row.reporting_interval_minutes),
+            },
+            ...row.vendor_extras,
+          ].map((item) => (
+            <div key={item.label} className="contents">
+              <dt className="text-muted-foreground">{item.label}</dt>
+              <dd>{item.value}</dd>
+            </div>
+          ))}
+        </dl>
+        <div className="flex flex-wrap gap-2">
+          {row.thing_id ? (
+            <Button asChild size="sm">
+              <RouterLink to={`/ocotillo/well/show/${row.thing_id}`}>
+                Open well
+              </RouterLink>
+            </Button>
+          ) : (
+            <Button size="sm" disabled title="No matching well in Ocotillo">
               Open well
-            </RouterLink>
-          </Button>
-        ) : (
-          <Button disabled title="No matching well in Ocotillo">
-            Open well
-          </Button>
-        )}
-        <Button variant="outline" disabled title="Not built yet">
-          Log a field visit
-        </Button>
-        <Button
-          variant="outline"
-          disabled={!row.vendor_url}
-          onClick={() =>
-            row.vendor_url && window.open(row.vendor_url, '_blank', 'noopener')
-          }
-        >
-          Open in {row.vendor_name}
-          <ExternalLinkIcon data-icon="inline-end" aria-hidden />
-        </Button>
-      </div>
-
-      <Separator />
-
-      <Collapsible>
-        <CollapsibleTrigger asChild>
-          <Button variant="ghost" size="sm" className="group -ml-2.5">
-            <ChevronDownIcon
-              className="transition-transform group-data-[state=closed]:-rotate-90"
-              aria-hidden
-            />
-            Vendor details ({row.vendor_name})
-          </Button>
-        </CollapsibleTrigger>
-        <CollapsibleContent>
-          <dl className="mt-2 grid grid-cols-2 gap-x-6 gap-y-2">
-            {row.vendor_extras.map((extra) => (
-              <div key={extra.label} className="contents">
-                <dt className="text-muted-foreground">{extra.label}</dt>
-                <dd>{extra.value}</dd>
-              </div>
-            ))}
-          </dl>
-        </CollapsibleContent>
-      </Collapsible>
+            </Button>
+          )}
+          {row.vendor_url ? (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() =>
+                row.vendor_url &&
+                window.open(row.vendor_url, '_blank', 'noopener')
+              }
+            >
+              Open in {row.vendor_name}
+              <ExternalLinkIcon data-icon="inline-end" aria-hidden />
+            </Button>
+          ) : null}
+        </div>
+      </DetailCard>
     </div>
   )
 }
 
 export const SensorHealthPage = () => {
   const [now, setNow] = useState(() => new Date())
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
-  const [typeFilter, setTypeFilter] = useState(ALL_TYPES)
-  const [selectedKey, setSelectedKey] = useState<string | null>(null)
 
   const query = useQuery({
     queryKey: ['sensor-health', now.getTime()],
@@ -302,126 +200,14 @@ export const SensorHealthPage = () => {
   const loaded = query.data
   const rows = loaded?.report.sensors ?? []
 
-  const sensorTypes = useMemo(
-    () => [...new Set(rows.map((r) => r.sensor_type))].sort(),
-    [rows]
-  )
-
-  const byType = useMemo(
-    () =>
-      typeFilter === ALL_TYPES
-        ? rows
-        : rows.filter((r) => r.sensor_type === typeFilter),
-    [rows, typeFilter]
-  )
-
-  const counts = useMemo(
-    () => ({
-      critical: byType.filter((r) => r.status === 'critical').length,
-      warning: byType.filter((r) => r.status === 'warning').length,
-      ok: byType.filter((r) => r.status === 'ok').length,
-      all: byType.length,
-    }),
-    [byType]
-  )
-
-  const visible = useMemo(
-    () =>
-      statusFilter === 'all'
-        ? byType
-        : byType.filter((r) => r.status === statusFilter),
-    [byType, statusFilter]
-  )
-
-  const columns = useMemo<ColumnDef<SensorHealthRow>[]>(
-    () => [
-      {
-        id: 'status',
-        header: 'Status',
-        cell: ({ row }) => <StatusBadge status={row.original.status} />,
-      },
-      {
-        id: 'well',
-        header: 'Well',
-        cell: ({ row }) => (
-          <span className="font-medium text-primary">
-            {row.original.point_id ?? '—'}
-          </span>
-        ),
-      },
-      {
-        id: 'sensor',
-        header: 'Sensor',
-        cell: ({ row }) => (
-          <div className="flex flex-col py-1">
-            <span className="flex items-center gap-1.5">
-              {row.original.sensor_type}
-              {loaded?.isSample ? (
-                <Badge variant="outline" className="h-4 px-1.5 text-[10px]">
-                  Sample
-                </Badge>
-              ) : null}
-            </span>
-            <span className="text-muted-foreground text-xs">
-              {row.original.serial_no}
-            </span>
-          </div>
-        ),
-      },
-      {
-        id: 'lastData',
-        header: 'Last data',
-        cell: ({ row }) =>
-          row.original.last_data_at ? (
-            formatElapsed(row.original.last_data_at, now)
-          ) : (
-            <span className="text-muted-foreground">Never</span>
-          ),
-      },
-      {
-        id: 'battery',
-        header: 'Battery',
-        cell: ({ row }) => <BatteryMeter row={row.original} />,
-      },
-      {
-        id: 'summary',
-        header: "What's wrong",
-        cell: ({ row }) =>
-          row.original.summary || (
-            <span className="text-muted-foreground">All checks passing</span>
-          ),
-      },
-    ],
-    [now, loaded?.isSample]
-  )
-
-  const table = useReactTable({
-    data: visible,
-    columns,
-    getCoreRowModel: getCoreRowModel(),
-    getRowId: rowKey,
-  })
-
-  const selected = rows.find((r) => rowKey(r) === selectedKey) ?? null
-
-  const filters: { value: StatusFilter; label: string; count: number }[] = [
-    { value: 'all', label: 'All', count: counts.all },
-    { value: 'critical', label: 'Needs attention', count: counts.critical },
-    { value: 'warning', label: 'Check soon', count: counts.warning },
-    { value: 'ok', label: 'OK', count: counts.ok },
-  ]
-
   return (
-    <div className="flex flex-col gap-4 p-4 md:p-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div className="flex flex-col gap-1">
-          <h1 className="font-heading font-semibold text-2xl">Sensor health</h1>
-          <p className="text-muted-foreground text-sm">
-            Every deployed sensor, one row each. Problems first.
-          </p>
-        </div>
-        <div className="flex items-center gap-2 text-muted-foreground text-sm">
-          <span>
+    <ListPageShell
+      title="Sensor Health"
+      description="Every deployed sensor, one row each. Problems first. Expand a row for its checks, readings and vendor details."
+      accessResource="ocotillo.sensor-health"
+      headerButtons={
+        <>
+          <span className="text-muted-foreground text-sm">
             Checked{' '}
             {now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
           </span>
@@ -433,9 +219,9 @@ export const SensorHealthPage = () => {
           >
             <RefreshCwIcon />
           </Button>
-        </div>
-      </div>
-
+        </>
+      }
+    >
       {loaded?.isSample ? (
         <Card size="sm" className="border-warning/50 bg-warning/10">
           <CardContent className="flex gap-2 text-sm">
@@ -474,75 +260,22 @@ export const SensorHealthPage = () => {
         </div>
       ) : null}
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Status">
-          {filters.map((f) => (
-            <Button
-              key={f.value}
-              variant={statusFilter === f.value ? 'default' : 'outline'}
-              aria-pressed={statusFilter === f.value}
-              onClick={() => setStatusFilter(f.value)}
-            >
-              {f.label}
-              <span className="tabular-nums opacity-70">{f.count}</span>
-            </Button>
-          ))}
-        </div>
-        <Select value={typeFilter} onValueChange={setTypeFilter}>
-          <SelectTrigger className="w-52" aria-label="Sensor type">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={ALL_TYPES}>All sensor types</SelectItem>
-            {sensorTypes.map((t) => (
-              <SelectItem key={t} value={t}>
-                {t}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
-
-      <DataTable
-        table={table}
+      <SensorHealthTable
+        rows={rows}
+        now={now}
         isLoading={query.isLoading}
-        emptyMessage="No sensors match these filters."
-        onRowClick={(row) => setSelectedKey(rowKey(row))}
-        isRowSelected={(row) => rowKey(row) === selectedKey}
+        isSample={loaded?.isSample ?? false}
+        rowKey={rowKey}
+        renderDetail={(row) => <SensorDetail row={row} />}
       />
 
       <p className="text-muted-foreground text-xs">
-        Sorted by status, then longest since last data. Reporting compares the
-        last reading with how often the deployment should deliver. The Ocotillo
-        API runs every check; this page only shows the result.
+        Sorted by status, then longest since last data, until you sort by a
+        column. Reporting compares the last reading with how often the
+        deployment should deliver. The Ocotillo API runs every check; this page
+        only shows the result.
       </p>
-
-      <Sheet
-        open={selected !== null}
-        onOpenChange={(open) => !open && setSelectedKey(null)}
-      >
-        <SheetContent className="w-full sm:max-w-md">
-          {selected && (
-            <>
-              <SheetHeader>
-                <SheetTitle className="font-heading text-xl">
-                  {selected.point_id ?? selected.serial_no}
-                </SheetTitle>
-                <SheetDescription>
-                  {selected.sensor_type} · {selected.serial_no}
-                  {selected.installed_on
-                    ? ` · installed ${selected.installed_on}`
-                    : ''}{' '}
-                  · delivers every{' '}
-                  {formatInterval(selected.reporting_interval_minutes)}
-                </SheetDescription>
-              </SheetHeader>
-              <SensorDetail row={selected} />
-            </>
-          )}
-        </SheetContent>
-      </Sheet>
-    </div>
+    </ListPageShell>
   )
 }
 
