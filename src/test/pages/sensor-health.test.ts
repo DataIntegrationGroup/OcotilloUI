@@ -97,7 +97,7 @@ describe('formatting', () => {
 })
 
 describe('sensor health access', () => {
-  it('lets viewers and above open the page', async () => {
+  it('opens to editors and above, the same gate as HydroSync', async () => {
     const { canAccessResource } = await import('@/utils/accessControl')
     const can = (groups: string[]) =>
       canAccessResource({
@@ -105,7 +105,8 @@ describe('sensor health access', () => {
         resource: 'ocotillo.sensor-health',
         action: 'list',
       })
-    expect(can(['AMP.Viewer'])).toBe(true)
+    expect(can(['AMP.Viewer'])).toBe(false)
+    expect(can(['AMP.Editor'])).toBe(true)
     expect(can(['AMP.Admin'])).toBe(true)
     expect(can([])).toBe(false)
   })
