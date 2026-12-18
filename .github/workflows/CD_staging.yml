@@ -6,7 +6,27 @@ on:
   workflow_dispatch:
 
 jobs:
+  # Release gate: the third-party services the UI calls from the browser
+  # (OSE, USGS, National Map basemaps, OpenFreeMap, ST2) must still answer the
+  # way the UI expects, or the deploy does not run. Mocked CI cannot see these
+  # breaks (BDMS-1679, BDMS-1680). Only checks marked `critical` in the script
+  # fail the gate; the rest print as WARN. If a service is down rather than
+  # changed, re-run this job once it is back.
+  external-services:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+
+      # No dependencies: the script only uses Node's global fetch.
+      - name: Check external services
+        run: node scripts/check-external-services.mjs
+
   deploy-dev:
+    needs: external-services
     runs-on: ubuntu-latest
     environment: staging
 
