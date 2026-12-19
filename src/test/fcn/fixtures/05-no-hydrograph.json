@@ -394,6 +394,7 @@
   "hydrograph": null,
   "options": {
     "standalone": true,
-    "includeOwnerPage": true
+    "includeOwnerPage": true,
+    "includeConfidentialContacts": true
   }
 }

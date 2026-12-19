@@ -354,7 +354,7 @@
       "water_level_status": "Water level not affected"
     }
   ],
-  "yearSpan": "2018\u20132026",
+  "yearSpan": "2018–2026",
   "sensorDeployments": [
     {
       "id": 1,
@@ -439,6 +439,7 @@
   "hydrograph": "scripts/fcn-fixtures/hydrograph.png",
   "options": {
     "standalone": true,
-    "includeOwnerPage": true
+    "includeOwnerPage": true,
+    "includeConfidentialContacts": true
   }
 }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   Alert,
   Autocomplete,
@@ -25,6 +25,7 @@ import { BaseRecord, useDataProvider, useNotification } from '@refinedev/core'
 import { List, useAutocomplete } from '@refinedev/mui'
 import { AppBreadcrumb } from '@/components/AppBreadcrumb'
 import {
+  IContact,
   IObservation,
   ISample,
   IWell,
@@ -32,12 +33,11 @@ import {
   WellBundle,
   WellChipState,
 } from '@/interfaces/ocotillo'
-import {
-  FieldCompilationNotesPdf,
-  HydrographPngExporter,
-  OcotilloDocument,
-} from '@/components'
+import { FieldCompilationNotesPdf, OcotilloDocument } from '@/components'
 import { pdf } from '@react-pdf/renderer'
+import { buildWellMapsQrDataUrl } from '@/components/pdf/chemistry/wellQrCode'
+import { loadPdfFonts } from '@/components/pdf/fonts'
+import { waterLevelReadings } from '@/components/pdf/fieldCompilation/model/buildFieldSheetModel'
 import {
   type DeploymentLike,
   type SensorLike,
@@ -50,7 +50,6 @@ import {
   safeFilenamePrefix,
 } from '@/utils'
 import { useAccessCapabilities } from '@/hooks'
-import type { IHydrographDatasource } from '@/interfaces/st2'
 import { BatchRouteMap } from './components/BatchRouteMap'
 import { ExportDialog } from './components/ExportDialog'
 const TOKEN_RESOLVE_CONCURRENCY = 5
@@ -59,37 +58,6 @@ const TOKEN_RESOLVE_MAX_PAGES = 20
 const BUNDLE_FETCH_CONCURRENCY = 4
 const BUNDLE_RESOURCE_PAGE_SIZE = 100
 const BUNDLE_RESOURCE_MAX_PAGES = 20
-
-const buildHydrographDatasource = (
-  bundle: Pick<WellBundle, 'well' | 'observations'>
-): IHydrographDatasource[] => {
-  const data = bundle.observations
-    .filter(
-      (observation) =>
-        observation.observation_datetime &&
-        typeof observation.depth_to_water_bgs === 'number'
-    )
-    .map((observation) => ({
-      phenomenonTime: new Date(observation.observation_datetime as string),
-      result: Number(observation.depth_to_water_bgs),
-    }))
-    .sort(
-      (a, b) =>
-        new Date(a.phenomenonTime).getTime() -
-        new Date(b.phenomenonTime).getTime()
-    )
-
-  if (data.length === 0) return []
-
-  return [
-    {
-      id: Number(bundle.well.id ?? 0),
-      name: bundle.well.name ?? 'Depth to Water',
-      style: 'scatter',
-      data,
-    },
-  ]
-}
 
 export const WellBatchExport = () => {
   const { open: notify } = useNotification()
@@ -123,11 +91,6 @@ export const WellBatchExport = () => {
   const [isGenerating, setIsGenerating] = useState(false)
   const [progress, setProgress] = useState(0)
   const [filename, setFilename] = useState(buildBatchFilename())
-  const [hydrographBundles, setHydrographBundles] = useState<WellBundle[]>([])
-  const [hydrographImagesByWellId, setHydrographImagesByWellId] = useState<
-    Record<number, string>
-  >({})
-  const hydrographImagesRef = useRef<Record<number, string>>({})
 
   const upsertWells = useCallback((wells: readonly IWell[]) => {
     if (wells.length === 0) return
@@ -158,10 +121,6 @@ export const WellBatchExport = () => {
       return changed ? Array.from(nextById.values()) : prev
     })
   }, [])
-
-  useEffect(() => {
-    hydrographImagesRef.current = hydrographImagesByWellId
-  }, [hydrographImagesByWellId])
 
   const mapWithConcurrency = useCallback(
     async <T, R>(
@@ -357,45 +316,48 @@ export const WellBatchExport = () => {
         ),
       ])
 
+      // Same water-level filtering + newest-first ordering the model applies
+      // before filling lastRows, so an empty chemistry observation can't push a
+      // fetched row's sample out (BDMS-1634, Copilot review 4951605444).
       const sampleIds = Array.from(
         new Set(
-          [...observations]
-            .filter((observation) => observation.observation_datetime)
-            .sort(
-              (a, b) =>
-                new Date(b.observation_datetime!).getTime() -
-                new Date(a.observation_datetime!).getTime()
-            )
+          waterLevelReadings(observations)
             .slice(0, 2)
             .map((observation) => observation.sample_id)
             .filter((sampleId): sampleId is number => typeof sampleId === 'number')
         )
       )
 
-      const sampleMethodsBySampleId =
+      const sampleResolutions =
         sampleIds.length > 0
-          ? Object.fromEntries(
-              (
-                await Promise.allSettled(
-                  sampleIds.map((sampleId) =>
-                    ocotilloDataProvider.getOne<ISample>({
-                      resource: 'ocotillo.sample',
-                      id: sampleId,
-                    })
-                  )
+          ? (
+              await Promise.allSettled(
+                sampleIds.map((sampleId) =>
+                  ocotilloDataProvider.getOne<ISample>({
+                    resource: 'ocotillo.sample',
+                    id: sampleId,
+                  })
                 )
               )
-                .map((result, index) => {
-                  if (result.status !== 'fulfilled') return null
-                  const sample = result.value.data as ISample
-                  return [
-                    sampleIds[index],
-                    sample.sample_method?.trim() || '-',
-                  ] as const
-                })
-                .filter(Boolean) as Array<readonly [number, string]>
             )
-          : {}
+              .map((result, index) => {
+                if (result.status !== 'fulfilled') return null
+                const sample = result.value.data as ISample
+                return [
+                  sampleIds[index],
+                  sample.sample_method?.trim() || '-',
+                  sample.contact ?? null,
+                ] as const
+              })
+              .filter(Boolean) as Array<readonly [number, string, IContact | null]>
+          : []
+
+      const sampleMethodsBySampleId = Object.fromEntries(
+        sampleResolutions.map(([sampleId, method]) => [sampleId, method] as const)
+      )
+      const sampleContactsBySampleId = Object.fromEntries(
+        sampleResolutions.map(([sampleId, , contact]) => [String(sampleId), contact] as const)
+      )
 
       return {
         well: wellDetails.well,
@@ -407,9 +369,10 @@ export const WellBatchExport = () => {
           (wellDetails.sensors ?? []) as SensorLike[]
         ),
         sampleMethodsBySampleId,
+        sampleContactsBySampleId,
       }
     },
-    [ocotilloDataProvider]
+    [ocotilloDataProvider, canViewConfidential]
   )
 
   useEffect(() => {
@@ -688,6 +651,7 @@ export const WellBatchExport = () => {
               observations: [],
               sensorDeployments: [],
               sampleMethodsBySampleId: {},
+              sampleContactsBySampleId: {},
             }
           })
 
@@ -722,51 +686,16 @@ export const WellBatchExport = () => {
         return
       }
 
-      const neededHydrographs = bundlesForExport.filter(
-        (bundle) => buildHydrographDatasource(bundle).length > 0
-      )
+      const mapsQrDataUrlByWellId = Object.fromEntries(
+        await Promise.all(
+          bundlesForExport.map(async (bundle) => [
+            bundle.well.id,
+            await buildWellMapsQrDataUrl(bundle.well),
+          ])
+        )
+      ) as Record<number, string | null>
 
-      setHydrographBundles(neededHydrographs)
-      setHydrographImagesByWellId((prev) => {
-        const next = { ...prev }
-        neededHydrographs.forEach((bundle) => {
-          delete next[bundle.well.id]
-        })
-        return next
-      })
-
-      const hydrographImages =
-        neededHydrographs.length > 0
-          ? await new Promise<Record<number, string>>((resolve) => {
-              const startedAt = Date.now()
-
-              const poll = () => {
-                const current = hydrographImagesRef.current
-                const ready = neededHydrographs.every(
-                  (bundle) =>
-                    typeof current[bundle.well.id] === 'string' &&
-                    current[bundle.well.id].length > 0
-                )
-
-                if (ready || Date.now() - startedAt > 8000) {
-                  resolve(
-                    Object.fromEntries(
-                      neededHydrographs.map((bundle) => [
-                        bundle.well.id,
-                        current[bundle.well.id] ?? '',
-                      ])
-                    )
-                  )
-                  return
-                }
-
-                window.setTimeout(poll, 100)
-              }
-
-              poll()
-            })
-          : {}
-
+      await loadPdfFonts()
       const blob = await pdf(
         <OcotilloDocument
           title={baseFilename}
@@ -780,8 +709,9 @@ export const WellBatchExport = () => {
               assets={bundle.assets}
               observations={bundle.observations}
               sensorDeployments={bundle.sensorDeployments}
-              hydrographImage={hydrographImages[bundle.well.id] ?? null}
               sampleMethodsBySampleId={bundle.sampleMethodsBySampleId}
+              sampleContactsBySampleId={bundle.sampleContactsBySampleId}
+              mapsQrDataUrl={mapsQrDataUrlByWellId[bundle.well.id] ?? null}
               standalone={false}
               includeConfidentialContacts={canViewConfidential}
             />
@@ -809,7 +739,6 @@ export const WellBatchExport = () => {
         message: 'Batch PDF generation failed',
       })
     } finally {
-      setHydrographBundles([])
       setIsGenerating(false)
       setProgress(0)
     }
@@ -843,30 +772,6 @@ export const WellBatchExport = () => {
       }}
       contentProps={{ sx: { pt: 1 } }}
     >
-      {hydrographBundles.map((bundle) => {
-        const datasource = buildHydrographDatasource(bundle)
-        if (datasource.length === 0) return null
-
-        return (
-          <HydrographPngExporter
-            key={`${bundle.well.id}-${bundle.observations.length}`}
-            datasource={datasource}
-            options={{
-              rightPaddingPercent: 30,
-            }}
-            refreshKey={`${bundle.well.id}-${bundle.observations.length}-${bundle.observations[0]?.observation_datetime ?? ''}`}
-            onPngReady={(pngDataUrl) => {
-              setHydrographImagesByWellId((prev) => {
-                if (prev[bundle.well.id] === pngDataUrl) return prev
-                return {
-                  ...prev,
-                  [bundle.well.id]: pngDataUrl,
-                }
-              })
-            }}
-          />
-        )
-      })}
       <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 680px', gap: 3 }}>
         <Stack spacing={2}>
           <Paper elevation={0}>

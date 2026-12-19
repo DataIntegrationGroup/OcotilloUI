@@ -2,6 +2,7 @@ import '@testing-library/jest-dom'
 import { beforeAll, vi } from 'vitest'
 import { checkMockServerHealth } from './mock-server'
 import { ocotilloDataProvider } from '@/providers/ocotillo-data-provider'
+import { loadPdfFonts } from '@/components/pdf/fonts'
 
 process.env.NODE_ENV = 'test'
 
@@ -49,4 +50,6 @@ beforeAll(async () => {
     if (!isHealthy) {
       console.warn('Mock server health check failed. Some integration tests may fail.')
     }
+
+    await loadPdfFonts()
   })

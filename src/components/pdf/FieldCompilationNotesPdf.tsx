@@ -1,9 +1,10 @@
 import { Document } from '@react-pdf/renderer'
 import type { BaseRecord } from '@refinedev/core'
 import type { IContact, IObservation, IWell } from '@/interfaces/ocotillo'
-import type { SensorDeploymentRow } from '@/utils'
-import { buildPdfFilename } from '@/utils'
-import { FieldCompilationNotesPage } from './fieldCompilation/FieldCompilationNotesPage'
+import type { SensorDeploymentRow } from '@/utils/SensorDeploymentRows'
+import { buildPdfFilename } from '@/utils/BuildPdfFilename'
+import { buildFieldSheetModel } from './fieldCompilation/model/buildFieldSheetModel'
+import { FieldSheetPage1 } from './fieldCompilation/pages/FieldSheetPage1'
 
 export const FieldCompilationNotesPdf = ({
   well,
@@ -11,10 +12,13 @@ export const FieldCompilationNotesPdf = ({
   assets,
   observations,
   sensorDeployments = [],
-  hydrographImage,
+  hydrographImage: _hydrographImage,
   sampleMethodsBySampleId = {},
-  includeConfidentialContacts = true,
+  sampleContactsBySampleId,
+  includeConfidentialContacts = false,
   standalone = true,
+  printedAt,
+  mapsQrDataUrl,
 }: {
   well: IWell
   contacts: IContact[]
@@ -23,23 +27,27 @@ export const FieldCompilationNotesPdf = ({
   sensorDeployments?: SensorDeploymentRow[]
   hydrographImage?: string | null
   sampleMethodsBySampleId?: Record<number, string>
+  sampleContactsBySampleId?: Record<string, IContact | null | undefined>
   includeConfidentialContacts?: boolean
   standalone?: boolean
+  printedAt?: Date
+  mapsQrDataUrl?: string | null
 }) => {
-  const pages = (
-    <FieldCompilationNotesPage
-      well={well}
-      contacts={contacts}
-      assets={assets}
-      observations={observations}
-      sensorDeployments={sensorDeployments}
-      hydrographImage={hydrographImage}
-      sampleMethodsBySampleId={sampleMethodsBySampleId}
-      includeConfidentialContacts={includeConfidentialContacts}
-    />
-  )
+  const model = buildFieldSheetModel({
+    well,
+    contacts,
+    assets,
+    observations,
+    sensorDeployments,
+    sampleMethodsBySampleId,
+    sampleContactsBySampleId,
+    includeConfidentialContacts,
+    printedAt,
+  })
 
-  if (!standalone) return pages
+  const page = <FieldSheetPage1 well={well} model={model} mapsQrDataUrl={mapsQrDataUrl} />
+
+  if (!standalone) return page
 
   return (
     <Document
@@ -47,7 +55,7 @@ export const FieldCompilationNotesPdf = ({
       subject="Field Compilation Notes"
       author="Ocotillo UI"
     >
-      {pages}
+      {page}
     </Document>
   )
 }

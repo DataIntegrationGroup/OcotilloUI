@@ -1,0 +1,35 @@
+{
+  "provenance": {
+    "repo": "OcotilloMockups",
+    "commit": "cdf2453",
+    "path": "assets/lofi_mockup_p1.pdf",
+    "sha1": "3b36ebfdbfae0ae77b77debf84246939837afdab",
+    "note": "Committed mockup object. Never read from the dirty OcotilloMockups working tree; if the repo is present locally, verify this SHA-1 against the git object instead."
+  },
+  "dpi": 150,
+  "tolerancePt": 0.5,
+  "anchors": {
+    "A_hdr_title": {"pt": 32.0, "method": "word", "text": "Field Compilation Notes"},
+    "B_point_id_row": {"pt": 46.0, "method": "word", "text": "Point ID"},
+    "C_primary_label": {"pt": 109.76, "method": "word", "text": "PRIMARY CONTACT|Primary Contact"},
+    "D_name_row": {"pt": 122.0, "method": "word", "text": "Name"},
+    "E_mobile_row": {"pt": 156.0, "method": "word", "text": "Mobile"},
+    "F_contacts_rule": {"pt": 178.56, "method": "rule", "yMin": 172.0, "yMax": 186.0},
+    "G_pv_field_top": {"pt": 190.16, "method": "region_ink", "xMin": 28, "xMax": 100, "yMin": 182, "yMax": 204},
+    "H_ln_label": {"pt": 233.72, "method": "word", "text": "Location Notes"},
+    "I_ln_body_l1": {"pt": 233.32, "method": "region_ink", "xMin": 103, "xMax": 470, "yMin": 229, "yMax": 245},
+    "J_directions_label": {"pt": 278.2, "method": "word", "text": "Directions"},
+    "K_mp_description_label": {"pt": 322.16, "method": "word", "text": "MP Description"},
+    "L_last_measurements_band": {"pt": 347.28, "method": "band", "text": "LAST MEASUREMENTS|Last Measurements"},
+    "M_installed_equipment_band": {"pt": 430.0, "method": "band", "text": "INSTALLED EQUIPMENT|Installed Equipment"},
+    "N_new_measurement_band": {"pt": 494.56, "method": "band", "text": "NEW MEASUREMENT|New Measurement"}
+  },
+  "wrapContract": {
+    "field": "Location Notes",
+    "line1EndsWith": "locking",
+    "line2StartsWith": "cap"
+  },
+  "pageContract": {
+    "pagesPerSheet": 1
+  }
+}
