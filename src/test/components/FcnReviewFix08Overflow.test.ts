@@ -98,7 +98,7 @@ describe('fitText (fit-to-envelope overflow policy)', () => {
 describe('one-page-per-well with long Directions / Site Notes', () => {
   it('fixture 09 keeps New Measurement on page 1 unelided', async () => {
     const { pageCount, pages } = await renderSheet(fixture09.well as unknown as IWell)
-    expect(pageCount).toBe(1)
+    expect(pageCount).toBe(2) // BDMS-1635: field sheet + owner leave-behind (page 2)
     // New Measurement block on page 1 (band title letter-spaces on extract;
     // assert the grid labels instead, as FieldCompilationNotesPdf.test.ts does).
     expect(pages[0]).toContain('M5')
@@ -120,7 +120,7 @@ describe('one-page-per-well with long Directions / Site Notes', () => {
     ]
 
     const { pageCount, pages } = await renderSheet(well)
-    expect(pageCount).toBe(1)
+    expect(pageCount).toBe(2) // BDMS-1635: field sheet + owner leave-behind (page 2)
     // The unbreakable block survived on page 1 ...
     expect(pages[0]).toContain('M5')
     expect(pages[0]).toContain('DTW BGS (ft)')
@@ -166,7 +166,7 @@ describe('one-page-per-well with long Directions / Site Notes', () => {
     well.current_location.properties.notes = []
     well.site_notes = []
     const { pageCount, pages } = await renderSheet(well)
-    expect(pageCount).toBe(1)
+    expect(pageCount).toBe(2) // BDMS-1635: field sheet + owner leave-behind (page 2)
     expect(pages[0]).not.toContain('\u2026')
   })
 })

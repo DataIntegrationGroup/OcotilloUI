@@ -23,6 +23,7 @@ import {
 } from '@/components/pdf/fieldCompilation/styles/layout'
 import { pickPrimaryAndSecondaryContact } from '@/components/pdf/fieldCompilation/model/contacts'
 import { sanitizeContacts } from '@/utils/accessControl'
+import { pagesFor } from '@/components/pdf/fieldCompilation/FieldSheetDocument'
 
 const baseWell = mockupFixture.well as unknown as IWell
 
@@ -163,7 +164,11 @@ describe.skipIf(!hasToolchain)('BDMS-1634 non-empty Measurement Notes flex', () 
         fs.writeFileSync(pdfPath, Buffer.from(await blob.arrayBuffer()))
         run('pdftoppm', ['-png', '-r', String(parityContract.dpi), pdfPath, path.join(workdir, tag)])
         const pages = fs.readdirSync(workdir).filter((f) => f.startsWith(`${tag}-`) && f.endsWith('.png'))
-        expect(pages).toHaveLength(parityContract.pageContract.pagesPerSheet)
+        // BDMS-1635: packet is field-sheet + owner leave-behind; derive the
+        // expected count from the page policy, not the p1-only contract constant.
+        expect(pages).toHaveLength(
+          pagesFor({ standalone: true, includeOwnerPage: true }).length
+        )
         const extractor = path.resolve(process.cwd(), 'scripts', 'fcn-parity-anchors.py')
         const contractPath = path.resolve(process.cwd(), 'scripts', 'fcn-fixtures', 'parity-p1-contract.json')
         const raw = run('python3', [extractor, path.join(workdir, pages[0]), pdfPath, contractPath])

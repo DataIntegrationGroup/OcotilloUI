@@ -91,6 +91,7 @@ export const WellBatchExport = () => {
   const [isGenerating, setIsGenerating] = useState(false)
   const [progress, setProgress] = useState(0)
   const [filename, setFilename] = useState(buildBatchFilename())
+  const [includeOwnerPage, setIncludeOwnerPage] = useState(true)
 
   const upsertWells = useCallback((wells: readonly IWell[]) => {
     if (wells.length === 0) return
@@ -713,6 +714,7 @@ export const WellBatchExport = () => {
               sampleContactsBySampleId={bundle.sampleContactsBySampleId}
               mapsQrDataUrl={mapsQrDataUrlByWellId[bundle.well.id] ?? null}
               standalone={false}
+              includeOwnerPage={includeOwnerPage}
               includeConfidentialContacts={canViewConfidential}
             />
           ))}
@@ -1018,6 +1020,8 @@ export const WellBatchExport = () => {
         resolvedCount={resolvedIds.length}
         filename={filename}
         setFilename={setFilename}
+        includeOwnerPage={includeOwnerPage}
+        setIncludeOwnerPage={setIncludeOwnerPage}
       />
     </List>
   )

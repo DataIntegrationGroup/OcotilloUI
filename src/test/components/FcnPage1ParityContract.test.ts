@@ -11,6 +11,7 @@ import parityContract from '../../../scripts/fcn-fixtures/parity-p1-contract.jso
 import { FieldCompilationNotesPdf } from '@/components/pdf/FieldCompilationNotesPdf'
 import { buildWellMapsQrDataUrl } from '@/components/pdf/chemistry/wellQrCode'
 import { loadPdfFonts } from '@/components/pdf/fonts'
+import { pagesFor } from '@/components/pdf/fieldCompilation/FieldSheetDocument'
 
 const run = (cmd: string, args: string[]) =>
   execFileSync(cmd, args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
@@ -79,7 +80,11 @@ describe.skipIf(!hasToolchain)('BDMS-1634 page-1 parity contract (item 5)', () =
         .readdirSync(workdir)
         .filter((f) => /^page-\d+\.png$/.test(f))
         .sort((a, b) => Number(a.match(/\d+/)![0]) - Number(b.match(/\d+/)![0]))
-      expect(pageRasters).toHaveLength(parityContract.pageContract.pagesPerSheet)
+      // BDMS-1635: packet is field-sheet + owner leave-behind; derive the
+      // expected count from the page policy, not the p1-only contract constant.
+      expect(pageRasters).toHaveLength(
+        pagesFor({ standalone: true, includeOwnerPage: true }).length
+      )
 
       const extractor = path.resolve(process.cwd(), 'scripts', 'fcn-parity-anchors.py')
       const contractPath = path.resolve(

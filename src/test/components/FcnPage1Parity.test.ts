@@ -51,9 +51,9 @@ describe('BDMS-1634 page-1 parity wiring', () => {
     expect(s.idqr.height).toBe(52)
   })
 
-  it('renders the mockup-value fixture to exactly one page with its printed date', async () => {
+  it('renders the mockup-value fixture to the field sheet plus owner leave-behind with its printed date', async () => {
     const doc = await loadDoc(await renderFixture(await buildWellMapsQrDataUrl(mockupFixture.well)))
-    expect(doc.numPages).toBe(1) // BDMS-1634: the sheet is the whole packet
+    expect(doc.numPages).toBe(2) // BDMS-1635: field sheet + owner leave-behind
     const text = (await (await doc.getPage(1)).getTextContent())
       .items.map((i: any) => i.str).join('')
     expect(text).toContain('Field Compilation Notes')

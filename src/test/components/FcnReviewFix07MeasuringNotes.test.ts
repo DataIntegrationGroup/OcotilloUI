@@ -117,7 +117,7 @@ describe('Measurement Notes on page 1', () => {
     ).toBlob()
 
     const { pageCount, pages } = await extractPdfText(pdfBlob)
-    expect(pageCount).toBe(1)
+    expect(pageCount).toBe(2) // BDMS-1635: field sheet + owner leave-behind (page 2)
     expect(pages[0].replace(/\s+/g, '')).not.toContain('MeasurementNotes')
   })
 
@@ -138,7 +138,7 @@ describe('Measurement Notes on page 1', () => {
     ).toBlob()
 
     const { pageCount, pages } = await extractPdfText(pdfBlob)
-    expect(pageCount).toBe(1)
+    expect(pageCount).toBe(2) // BDMS-1635: field sheet + owner leave-behind (page 2)
     expect(pages[0].replace(/\s+/g, '')).toContain('MeasurementNotes')
     expect(pages[0]).toContain('Verify tape zero before reading')
   })
@@ -156,7 +156,7 @@ describe('Measurement Notes on page 1', () => {
     ).toBlob()
 
     const { pageCount, pages } = await extractPdfText(pdfBlob)
-    expect(pageCount).toBe(1)
+    expect(pageCount).toBe(2) // BDMS-1635: field sheet + owner leave-behind (page 2)
     expect(pages[0].replace(/\s+/g, '')).not.toContain('MeasurementNotes')
     expect(pages[0]).not.toContain('—')
   })

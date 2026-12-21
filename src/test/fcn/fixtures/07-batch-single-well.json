@@ -1,6 +1,6 @@
 {
   "name": "07-batch-single-well",
-  "description": "One well wrapped as a batch array of exactly one: proves the single-well path flows through the batch code.",
+  "description": "One well wrapped as a batch array of exactly one, owner page toggled off: proves the single-well path flows through the batch code.",
   "printedAt": "2026-12-01T12:00:00.000Z",
   "batch": [
     {

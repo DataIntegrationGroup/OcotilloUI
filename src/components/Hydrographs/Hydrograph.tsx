@@ -1,3 +1,5 @@
+import { Box, useTheme } from '@mui/material'
+import ReactECharts from 'echarts-for-react'
 import {
   CSSProperties,
   forwardRef,
@@ -5,12 +7,10 @@ import {
   useMemo,
   useRef,
 } from 'react'
-import ReactECharts from 'echarts-for-react'
 import type {
   IHydrographDatasource,
   IHydrographOptions,
 } from '@/interfaces/st2'
-import { Box, useTheme } from '@mui/material'
 import { transform } from '@/utils'
 
 export const ST2Hydrograph: React.FC<{
@@ -28,9 +28,23 @@ interface HydrographProps {
   refresh?: number
   options?: IHydrographOptions
   onEvents?: any
+  onChartReady?: (instance: any) => void
   sx?: object
   chartStyle?: CSSProperties
+  printMode?: boolean
+  printVisitYear?: number
 }
+
+const PRINT = {
+  ink: '#0f172a',
+  accent: '#0f5786',
+  muted: '#64748b',
+  divider: '#e2e8f0',
+  destructive: '#dc2626',
+  paper: '#ffffff',
+  plotFill: '#fbfcfd',
+  scale: 2,
+} as const
 
 export type HydrographHandle = {
   toPngDataUrl: (opts?: {
@@ -40,7 +54,20 @@ export type HydrographHandle = {
 }
 
 export const Hydrograph = forwardRef<HydrographHandle, HydrographProps>(
-  ({ datasource, refresh, options, onEvents, sx, chartStyle }, ref) => {
+  (
+    {
+      datasource,
+      refresh,
+      options,
+      onEvents,
+      onChartReady,
+      sx,
+      chartStyle,
+      printMode = false,
+      printVisitYear,
+    },
+    ref
+  ) => {
     const theme = useTheme()
     const chartRef = useRef<ReactECharts>(null)
 
@@ -129,8 +156,143 @@ export const Hydrograph = forwardRef<HydrographHandle, HydrographProps>(
       }
     }, [options?.rightPaddingPercent])
 
-    const chartOption = useMemo(
-      () => ({
+    const chartOption = useMemo(() => {
+      if (printMode) {
+        const k = PRINT.scale
+        const primary = chartData.dataset[0]?.source ?? []
+        const times = primary.map((row) => new Date(row[0] as Date).getTime())
+        const values = primary
+          .map((row) => Number(row[1]))
+          .filter((v) => Number.isFinite(v))
+        const hasData = times.length > 0 && values.length > 0
+        const firstYear = hasData
+          ? new Date(Math.min(...times)).getFullYear()
+          : 0
+        const lastYear = hasData
+          ? new Date(Math.max(...times)).getFullYear()
+          : 0
+        const visitYear =
+          printVisitYear && Number.isFinite(printVisitYear)
+            ? printVisitYear
+            : lastYear
+        const frameEndYear = Math.max(lastYear + 1, visitYear + 1)
+        const xMin = hasData ? new Date(firstYear, 0, 1).getTime() : undefined
+        const xMax = hasData ? new Date(frameEndYear, 0, 1).getTime() : undefined
+        const step = 0.5
+        const yMin = hasData
+          ? Math.floor(Math.min(...values) / step) * step - step
+          : undefined
+        const yMax = hasData
+          ? Math.ceil(Math.max(...values) / step) * step + step
+          : undefined
+        return {
+          animation: false,
+          backgroundColor: PRINT.paper,
+          dataset: chartData.dataset,
+          series: [
+            ...chartData.series.map((series) => {
+              const scatter = series.type === 'scatter'
+              return {
+                ...series,
+                showSymbol: true,
+                symbol: 'circle',
+                symbolSize: 4.4 * k,
+                ...(scatter
+                  ? {}
+                  : { lineStyle: { color: PRINT.accent, width: 1.25 * k } }),
+                itemStyle: {
+                  color: PRINT.paper,
+                  borderColor: PRINT.accent,
+                  borderWidth: 1 * k,
+                },
+              }
+            }),
+          ],
+          grid: {
+            left: 46 * k,
+            right: 16 * k,
+            top: 28 * k,
+            bottom: 34 * k,
+            show: true,
+            backgroundColor: PRINT.plotFill,
+            borderColor: PRINT.muted,
+            borderWidth: 0.75 * k,
+          },
+          graphic: [
+            {
+              type: 'text',
+              left: 46 * k,
+              top: 3 * k,
+              silent: true,
+              style: {
+                text: 'Depth to water below ground surface (ft) · shallower at top',
+                fill: PRINT.ink,
+                fontSize: 7.5 * k,
+                fontWeight: 700,
+              },
+            },
+          ],
+          dataZoom: [],
+          xAxis: [
+            {
+              type: 'time',
+              min: xMin,
+              max: xMax,
+              axisTick: { show: false },
+              splitNumber: hasData ? frameEndYear - firstYear : 5,
+              minInterval: 365 * 24 * 60 * 60 * 1000,
+              axisLabel: { show: false },
+              splitLine: {
+                show: true,
+                lineStyle: { color: PRINT.divider, width: 0.5 * k },
+              },
+            },
+            {
+              type: 'category',
+              data: hasData
+                ? Array.from({ length: frameEndYear - firstYear }, (_, i) =>
+                    String(firstYear + i)
+                  )
+                : [],
+              boundaryGap: true,
+              position: 'bottom',
+              name: 'Year',
+              nameLocation: 'middle',
+              nameGap: 16 * k,
+              nameTextStyle: {
+                color: PRINT.ink,
+                fontSize: 7.5 * k,
+                fontWeight: 700,
+              },
+              axisLine: { show: false },
+              axisTick: { show: false },
+              splitLine: { show: false },
+              axisLabel: {
+                color: PRINT.muted,
+                fontSize: 7 * k,
+                hideOverlap: false,
+              },
+            },
+          ],
+          yAxis: {
+            inverse: options?.invertYAxis ?? true,
+            ...(hasData
+              ? { min: yMin, max: yMax, interval: step, scale: false }
+              : { scale: true }),
+            axisLine: { show: false },
+            axisLabel: {
+              color: PRINT.muted,
+              fontSize: 7 * k,
+              formatter: (v: number) => v.toFixed(1),
+            },
+            splitLine: {
+              show: true,
+              lineStyle: { color: PRINT.divider, width: 0.5 * k },
+            },
+          },
+        }
+      }
+      return {
         animation: false,
         dataset: chartData.dataset,
         series: chartData.series,
@@ -170,9 +332,17 @@ export const Hydrograph = forwardRef<HydrographHandle, HydrographProps>(
         },
         brush: { outOfBrush: { colorAlpha: 0.25 } },
         color: ['#0277BD', '#F57C00', '#2E7D32'],
-      }),
-      [chartData, dataZoomRange, yaxisTitle, options, theme]
-    )
+      }
+    }, [
+      chartData,
+      dataZoomRange,
+      yaxisTitle,
+      options,
+      theme,
+      printMode,
+      printVisitYear,
+      xAxisMax,
+    ])
 
     useImperativeHandle(ref, () => ({
       toPngDataUrl: ({ pixelRatio = 3, backgroundColor } = {}) => {
@@ -195,6 +365,7 @@ export const Hydrograph = forwardRef<HydrographHandle, HydrographProps>(
           option={chartOption}
           style={{ width: '100%', height: '100%', ...chartStyle }}
           onEvents={onEvents}
+          onChartReady={onChartReady}
         />
       </Box>
     )
