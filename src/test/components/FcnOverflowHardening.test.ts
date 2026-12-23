@@ -229,7 +229,7 @@ describe('page-1 overflow hardening (BDMS-1634 PR #443)', () => {
       observations,
       sensorDeployments,
     })
-    expect(pageCount).toBe(1)
+    expect(pageCount).toBe(2) // BDMS-1635: field sheet + owner leave-behind (page 2)
     const text = canon(pages[0])
 
     // The unbreakable New Measurement block survived on page 1 ...
@@ -273,7 +273,7 @@ describe('page-1 overflow hardening (BDMS-1634 PR #443)', () => {
 
   it('fixture 09 stays one page, unelided and full-text', async () => {
     const { pageCount, pages } = await renderSheet(fixture09.well as unknown as IWell)
-    expect(pageCount).toBe(1)
+    expect(pageCount).toBe(2) // BDMS-1635: field sheet + owner leave-behind (page 2)
     expect(pages[0]).not.toContain('\u2026')
     // Fixture Directions (236 chars) and the 7-line Site Notes cell print whole.
     expect(pages[0]).toContain('high clearance after rain.')

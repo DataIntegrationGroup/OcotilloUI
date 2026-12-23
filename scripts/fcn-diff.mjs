@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * Field Compilation Notes proof gate (BDMS-1633): compare two render
- * directories written by `scripts/render-fcn.ts --fixtures … --out <dir>`.
+ * Field Compilation Notes proof gate (BDMS-1633; J4 flags BDMS-1635): compare
+ * two render directories written by `scripts/render-fcn.ts --fixtures … --out <dir>`.
  *
  *   node scripts/fcn-diff.mjs <beforeDir> <afterDir>     (npm run test:pdf-diff -- …)
  *
@@ -14,6 +14,11 @@
  * Never hashes whole PDFs: react-pdf writes a fresh /CreationDate and /ID on
  * every render. Exits non-zero on any difference. Needs poppler only
  * (pdfinfo, pdftoppm, pdftotext); /opt/homebrew/bin is searched after PATH.
+ *
+ * J4 flags (BDMS-1635): --only <fixture> filters by basename substring;
+ * --page <n> compares page n only; --report turns raster/word deltas into a
+ * summary report and exits 0 on normal cross-renderer differences (Chrome vs
+ * react-pdf), still failing on missing files and page-count errors.
  */
 import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
@@ -28,9 +33,29 @@ const run = (cmd, args, encoding = 'utf8') =>
 const args = process.argv.slice(2)
 const textMode = args[0] === '--text'
 if (textMode) args.shift()
+// J4 flags: consume --only/--page/--report wherever they sit before positional args.
+const takeFlag = (flag) => {
+  const i = args.indexOf(flag)
+  if (i < 0) return undefined
+  const value = args[i + 1]
+  args.splice(i, 2)
+  return value
+}
+const onlyFixture = takeFlag('--only')
+const pageFlag = takeFlag('--page')
+const reportIdx = args.indexOf('--report')
+const reportMode = reportIdx >= 0
+if (reportMode) args.splice(reportIdx, 1)
+const requestedPage = pageFlag === undefined ? null : Number(pageFlag)
+if (requestedPage !== null && (!Number.isInteger(requestedPage) || requestedPage < 1)) {
+  console.error(`fcn-diff: --page needs a positive integer (got ${pageFlag})`)
+  process.exit(2)
+}
 const [beforeDir, afterDir] = args
 if (!beforeDir || !afterDir) {
-  console.error('usage: node scripts/fcn-diff.mjs [--text] <beforeDir> <afterDir>')
+  console.error(
+    'usage: node scripts/fcn-diff.mjs [--text] [--only <fixture>] [--page <n>] [--report] <beforeDir> <afterDir>'
+  )
   process.exit(2)
 }
 
@@ -95,15 +120,28 @@ const geometryDiff = (a, b) => {
   return { deltas, maxDelta, textMismatch, words: a.length }
 }
 
-const pdfs = readdirSync(beforeDir).filter((f) => /-(\d+)\.pdf$/.test(f)).sort()
+// --only <fixture>: keep only basenames containing that stem, so unrelated
+// fixtures never surface as EXTRA/MISSING (BDMS-1635 J4).
+const matchesOnly = (f) => !onlyFixture || f.includes(onlyFixture)
+const pdfs = readdirSync(beforeDir)
+  .filter((f) => /-(\d+)\.pdf$/.test(f) && matchesOnly(f))
+  .sort()
 if (pdfs.length === 0) {
-  console.error(`no <fixture>-<dpi>.pdf files in ${beforeDir}`)
+  console.error(
+    `no <fixture>-<dpi>.pdf files in ${beforeDir}` +
+      (onlyFixture ? ` matching --only ${onlyFixture}` : '')
+  )
   process.exit(2)
 }
 const beforeSet = new Set(pdfs)
 const afterOnly = readdirSync(afterDir)
-  .filter((f) => /-(\d+)\.pdf$/.test(f) && !beforeSet.has(f))
+  .filter((f) => /-(\d+)\.pdf$/.test(f) && matchesOnly(f) && !beforeSet.has(f))
   .sort()
+/** Pages to compare: all, or just the --page selection (missing page ⇒ error). */
+const pagesToCompare = (total) => {
+  if (requestedPage === null) return Array.from({ length: total }, (_, i) => i + 1)
+  return [requestedPage]
+}
 
 if (textMode) {
   // --text mode: compare extracted page text instead of pixels. Same file
@@ -142,7 +180,13 @@ if (textMode) {
           .join('\n')
         return text.endsWith('\n') ? text : text + '\n'
       }
-      for (let page = 1; page <= pagesBefore; page++) {
+      if (requestedPage !== null && requestedPage > pagesBefore) {
+        console.log(`=== ${file}`)
+        console.log(`PAGE COUNT ${pagesBefore} (< requested page ${requestedPage})`)
+        failures++
+        continue
+      }
+      for (const page of pagesToCompare(pagesBefore)) {
         const fa = path.join(tmp, 'a.txt')
         const fb = path.join(tmp, 'b.txt')
         writeFileSync(fa, pageText(before, page))
@@ -190,7 +234,12 @@ for (const file of pdfs) {
     failures++
     continue
   }
-  for (let page = 1; page <= pagesBefore; page++) {
+  if (requestedPage !== null && requestedPage > pagesBefore) {
+    rows.push([file, `p--`, `MISSING page ${requestedPage} (of ${pagesBefore})`, '', ''])
+    failures++
+    continue
+  }
+  for (const page of pagesToCompare(pagesBefore)) {
     const px = rasterDiff(raster(before, dpi, page), raster(after, dpi, page))
     const g = geometryDiff(words(before, page), words(after, page))
     const bad = px > 0 || g.deltas > 0 || g.textMismatch
@@ -214,9 +263,22 @@ const widths = [0, 1, 2, 3].map((c) => Math.max(...rows.map((r) => String(r[c]).
 for (const r of rows) {
   console.log(r.map((cell, c) => (c < 4 ? String(cell).padEnd(widths[c]) : cell)).join('  '))
 }
+// Strict mode (default): any diff fails. Report mode: only setup errors
+// (missing files, page-count disagreements, missing requested page) fail;
+// normal cross-renderer differences print as a summary and exit 0.
+const hardFailures =
+  rows.filter((r) => /MISSING|PAGE COUNT/.test(r[2])).length + afterOnly.length
+if (reportMode) {
+  console.log(
+    `\nREPORT ${hardFailures || failures ? 'WARN' : 'OK'}: ${pdfs.length} file(s), ${rows.length} page comparison(s); ${failures} raster/geometry diff line(s), ${hardFailures} setup error(s)`
+  )
+  process.exit(hardFailures ? 1 : 0)
+}
+if (failures) {
+  console.log(`\nFAIL: ${failures} page comparison(s) differ (${pdfs.length} files)`)
+  process.exit(1)
+}
 console.log(
-  failures
-    ? `\nFAIL: ${failures} page comparison(s) differ (${pdfs.length} files)`
-    : `\nPASS: ${pdfs.length} files, ${rows.length} pages, 0 differing pixels, 0 deltas > ${TOLERANCE_PT} pt`
+  `\nPASS: ${pdfs.length} files, ${rows.length} pages, 0 differing pixels, 0 deltas > ${TOLERANCE_PT} pt`
 )
-process.exit(failures ? 1 : 0)
+process.exit(0)

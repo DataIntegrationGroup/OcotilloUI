@@ -9,6 +9,7 @@ import fixture14 from '../fcn/fixtures/14-acoustic-partial.json'
 import fixture15 from '../fcn/fixtures/15-removed-only.json'
 import { FieldCompilationNotesPdf } from '@/components/pdf/FieldCompilationNotesPdf'
 import { buildFieldSheetModel } from '@/components/pdf/fieldCompilation/model/buildFieldSheetModel'
+import { yearSpanOf } from '@/components/pdf/fieldCompilation/model/format'
 import { formatSheetDate } from '@/components/pdf/fieldCompilation/model/format'
 import type { IContact, IWell } from '@/interfaces/ocotillo'
 import { formatContactPhones } from '@/components/pdf/fieldCompilationPhoneFormatter'
@@ -184,6 +185,7 @@ describe('FieldCompilationNotesPdf', () => {
         observations: [],
         sensorDeployments: [],
         hydrographImage: null,
+        includeOwnerPage: false,
       }) as any
     ).toBlob()
 
@@ -232,6 +234,7 @@ describe('FieldCompilationNotesPdf', () => {
         sensorDeployments: [],
         hydrographImage: null,
         printedAt: new Date('2026-12-09T12:00:00Z'),
+        includeOwnerPage: false,
       }) as any
     ).toBlob()
     const fixedText = await extractPdfText(fixed)
@@ -261,6 +264,7 @@ describe('FieldCompilationNotesPdf', () => {
         observations: [],
         sensorDeployments: [],
         hydrographImage: null,
+        includeOwnerPage: false,
       }) as any
     ).toBlob()
 
@@ -283,6 +287,7 @@ describe('FieldCompilationNotesPdf', () => {
         sensorDeployments: [],
         hydrographImage: null,
         includeConfidentialContacts: false,
+        includeOwnerPage: false,
       }) as any
     ).toBlob()
 
@@ -300,6 +305,7 @@ describe('FieldCompilationNotesPdf', () => {
         observations: [{ observation_datetime: '2024-06-01T00:00:00Z' }] as any[],
         sensorDeployments: [],
         hydrographImage: '/hydro.png',
+        includeOwnerPage: false,
       }) as any
     ).toBlob()
 
@@ -322,6 +328,7 @@ describe('FieldCompilationNotesPdf', () => {
           sensorDeployments: [],
           hydrographImage: null,
           standalone: false,
+          includeOwnerPage: false,
         }) as any
       ) as any
     ).toBlob()
@@ -352,6 +359,7 @@ describe('real-data wiring (single-well + batch paths)', () => {
           '101': { id: 1, name: 'Jordan Tate', created_at: new Date('2026-01-01T00:00:00Z'), release_status: 'public', role: 'Field Staff' },
           '102': { id: 2, name: 'Ethan Mamer', created_at: new Date('2026-01-01T00:00:00Z'), release_status: 'public', role: 'Field Staff' },
         },
+        includeOwnerPage: false,
       }) as any
     ).toBlob()
     const { pageCount, pages } = await extractPdfText(pdfBlob)
@@ -415,8 +423,11 @@ const renderFixture = async (fixture: Record<string, any>) => {
       observations: fixture.observations,
       sensorDeployments: fixture.sensorDeployments,
       sampleMethodsBySampleId: fixture.sampleMethodsBySampleId ?? {},
+      fieldStaffContact: fixture.fieldStaffContact,
+      yearSpan: yearSpanOf(fixture.observations),
       hydrographImage: null,
       standalone: fixture.options.standalone,
+      includeOwnerPage: fixture.options.includeOwnerPage,
       printedAt: new Date(fixture.printedAt),
     }) as any
   ).toBlob()
@@ -436,7 +447,8 @@ const expectInOrder = (text: string, needles: string[]) => {
 describe('Installed equipment blocks (mockup pass 12)', () => {
   it('fixture 13: sounder prints facts then the full settings line, note pushed right', async () => {
     const { pageCount, pages } = await renderFixture(fixture13)
-    expect(pageCount).toBe(1)
+    // BDMS-1635 INTENTIONAL: owner-on fixtures now print 2 pages per sheet.
+    expect(pageCount).toBe(2)
     // The band uppercases itself and letter-spaces (extracts spaced out);
     // the pair labels uppercase too (mockup `.eq .k{text-transform:uppercase}`).
     expect(pages[0].replace(/\s+/g, '')).toContain('INSTALLEDEQUIPMENT')
@@ -585,7 +597,8 @@ describe('Copilot review fixes (PR #443)', () => {
     ])
 
     const { pageCount, pages } = await renderFixture(fixture08)
-    expect(pageCount).toBe(1)
+    // BDMS-1635 INTENTIONAL: owner-on fixture prints 2 pages per sheet.
+    expect(pageCount).toBe(2)
     expect(pages[0]).toContain('Casing cap replaced 10/21; gate chain repaired.')
   })
 

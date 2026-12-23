@@ -112,7 +112,7 @@ describe('fix-12 one-page-per-well with long Location/Measurement Notes and MP D
     ).join(' ')
 
     const { pageCount, pages } = await renderSheet(well, fixture09 as any)
-    expect(pageCount).toBe(1)
+    expect(pageCount).toBe(2) // BDMS-1635: field sheet + owner leave-behind (page 2)
     // New Measurement block still on page 1.
     expect(pages[0]).toContain('M5')
     expect(pages[0]).toContain('DTW BGS (ft)')
@@ -130,7 +130,7 @@ describe('fix-12 one-page-per-well with long Location/Measurement Notes and MP D
     ]
     well.measuring_point_description = f01.measuring_point_description
     const { pageCount, pages } = await renderSheet(well, fixture09 as any)
-    expect(pageCount).toBe(1)
+    expect(pageCount).toBe(2) // BDMS-1635: field sheet + owner leave-behind (page 2)
     expect(pages[0]).toContain('M5')
     // The copied longest-observed values fit their envelope: fit is identity.
     const typography = resolveTypography(s.ruledText)

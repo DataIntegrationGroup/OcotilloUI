@@ -178,6 +178,7 @@ describe('WellBatchExport hydrograph bypass (Copilot 4951606064)', () => {
 
     // The field sheet still receives its bundle data unchanged.
     const sheet = capturedSheetProps()
+    expect(sheet.includeOwnerPage).toBe(true)
     expect(sheet.observations).toHaveLength(2)
     expect(sheet.well).toMatchObject({ id: 1, name: 'WL-1' })
     // Compatibility prop: FieldCompilationNotesPdf still accepts it, but the
@@ -186,6 +187,37 @@ describe('WellBatchExport hydrograph bypass (Copilot 4951606064)', () => {
 
     // The 8s poll (window.setTimeout(poll, 100)) never runs.
     expect(pollingRan()).toBe(false)
+  })
+
+  it('includes the owner sheet by default and lets the export dialog toggle it off', async () => {
+    harness.provider = makeProvider([
+      { observation_datetime: '2026-01-01T00:00:00Z', depth_to_water_bgs: 12.5 },
+    ])
+
+    render(createElement(WellBatchExport))
+    fireEvent.change(screen.getByRole('textbox'), {
+      target: { value: 'WL-1' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: /resolve names/i }))
+    await screen.findByText('WL-1')
+    fireEvent.click(
+      screen.getByRole('button', { name: /export field sheets/i })
+    )
+
+    const toggle = await screen.findByRole('checkbox', {
+      name: 'Include owner sheet',
+    })
+    expect(toggle).toBeChecked()
+    fireEvent.click(toggle)
+    expect(toggle).not.toBeChecked()
+    fireEvent.click(screen.getByRole('button', { name: /generate pdf/i }))
+
+    await waitFor(() =>
+      expect(harness.open).toHaveBeenCalledWith(
+        expect.objectContaining({ message: 'Batch export complete' })
+      )
+    )
+    expect(capturedSheetProps().includeOwnerPage).toBe(false)
   })
 
   it('exports without hydrograph prep when observations are empty', async () => {

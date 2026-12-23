@@ -1,6 +1,6 @@
 {
   "name": "05-no-hydrograph",
-  "description": "No hydrograph image: page 2 prints \"Hydrograph unavailable\".",
+  "description": "No hydrograph image: page 2 leaves the fixed blank chart box.",
   "printedAt": "2026-12-01T12:00:00.000Z",
   "well": {
     "id": 217,

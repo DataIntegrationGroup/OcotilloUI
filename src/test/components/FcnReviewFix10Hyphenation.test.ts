@@ -77,7 +77,7 @@ describe('Copilot fix 10 — scoped no-hyphenation (PR #443)', () => {
       } as any) as any)
     ).toBlob()
     const { pageCount, pages } = await extractPdfText(blob)
-    expect(pageCount).toBe(1)
+    expect(pageCount).toBe(2) // BDMS-1635: field sheet + owner leave-behind (page 2)
     expect(pages[0].replace(/\s+/g, '')).toContain('INSTALLEDEQUIPMENT')
     // Long label stays unbroken — the scoped callback, not a global one.
     expect(pages[0]).toContain('Acoustic Sounder')

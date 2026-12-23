@@ -180,3 +180,13 @@ export const splitSiteNote = (content?: string | null) => {
     ? { date: formatSheetDate(m[1]), sort: new Date(`${m[1]}T12:00:00Z`).getTime(), note: m[2].trim() }
     : { date: '', sort: null as number | null, note: normalized }
 }
+
+export const yearSpanOf = (
+  observations: readonly Partial<IObservation>[]
+): string => {
+  const years = observations
+    .filter((o) => o.observation_datetime != null)
+    .map((o) => new Date(o.observation_datetime!).getFullYear())
+    .filter((y) => !Number.isNaN(y))
+  return years.length ? `${Math.min(...years)}–${Math.max(...years)}` : ''
+}

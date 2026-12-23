@@ -1,6 +1,6 @@
 {
   "name": "06-batch-embed",
-  "description": "One well as the batch export embeds it: bare page, owner page off.",
+  "description": "One well as the batch export embeds it: bare page, owner page toggled off.",
   "printedAt": "2026-12-01T12:00:00.000Z",
   "well": {
     "id": 217,

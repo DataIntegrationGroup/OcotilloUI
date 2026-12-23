@@ -18,9 +18,10 @@
  * <dir>/manifest.json.
  * `node scripts/fcn-diff.mjs <before> <after>` compares two such directories.
  *
- * Page contract at this cut (BDMS-1634): the parity packet prints ONE page per
- * sheet, so a fixture's expected page count is sheets × 1 (a one-well batch is
- * 1, 12-batch-three-mixed is 3). The owner page arrives with BDMS-1635.
+ * Page contract at this cut (BDMS-1635): `pagesFor` in FieldSheetDocument.tsx
+ * decides pages per sheet — owner-on fixtures print 2, explicit owner-off
+ * (06/07 and batch 12) print 1. Expected count = sheets × pagesFor(...).length,
+ * asserted per fixture; the mockup page-2 fixture is 16-mockup-p2.
  */
 
 import { spawnSync } from 'node:child_process'
@@ -37,15 +38,22 @@ import type { IContact, IWell } from '@/interfaces/ocotillo'
 // script re-runs itself through vite-node first (see main).
 const loadApp = async () => ({
   ...(await import('../src/components/pdf/FieldCompilationNotesPdf')),
+  ...(await import('../src/components/pdf/fieldCompilation/FieldSheetDocument')),
   ...(await import('../src/components/pdf/OcotilloDocument')),
   ...(await import('../src/components/pdf/chemistry/wellQrCode')),
   ...(await import('../src/components/pdf/fonts')),
+  ...(await import('../src/pages/ocotillo/thing/hydrographDatasource')),
+  ...(await import('./fcn-hydrograph')),
 })
 type App = Awaited<ReturnType<typeof loadApp>>
 let FieldCompilationNotesPdf: App['FieldCompilationNotesPdf']
 let OcotilloDocument: App['OcotilloDocument']
+let pagesFor: App['pagesFor']
 let buildWellMapsQrDataUrl: App['buildWellMapsQrDataUrl']
+let buildWeaverQrDataUrl: App['buildWeaverQrDataUrl']
 let loadPdfFonts: App['loadPdfFonts']
+let buildHydrographDatasource: App['buildHydrographDatasource']
+let fieldSheetHydrographDataUrl: App['fieldSheetHydrographDataUrl']
 
 const REPO_ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const require = createRequire(import.meta.url)
@@ -93,16 +101,22 @@ type FixtureSheet = {
   sensorDeployments: unknown[]
   sampleMethodsBySampleId?: Record<number, string>
   sampleContactsBySampleId?: Record<string, IContact | null>
-  /** Repo-relative PNG path, or null for "Hydrograph unavailable". */
+  /** Repo-relative PNG path, or null for an empty chart box. */
   hydrograph?: string | null
   /** Explicit page-1 QR override (data URI); when omitted it is built from the well coordinates. */
   mapsQrDataUrl?: string | null
+  /** BDMS-1635 owner-page inputs: sanitized footer staff and history year span. */
+  fieldStaffContact?: IContact
+  yearSpan?: string
+  /** Page-2 Weaver QR override (data URI); when omitted the harness builds it
+   *  from the well name via buildWeaverQrDataUrl (R6). */
+  qrDataUrl?: string | null
 }
 /** Only the keys the component still accepts are read. */
 type FixtureOptions = {
   standalone: boolean
-  /** Retained in the fixture JSON for continuity; the owner page is BDMS-1635,
-   *  so this is inert here. */
+  /** BDMS-1635 page policy: honored per fixture; omitted means the component
+   *  default (true — single-well default ON). Owner-off fixtures set false. */
   includeOwnerPage?: boolean
   includeConfidentialContacts?: boolean
 }
@@ -117,8 +131,12 @@ type Fixture = FixtureSheet & {
 
 /**
  * The props the app passes for one well, from frozen data. `printedAt` comes
- * from the fixture (BDMS-1634); `hydrographImage` is accepted but not printed
- * on page 1 (the owner page that used it is BDMS-1635).
+ * from the fixture (BDMS-1634); `fieldStaffContact`/`yearSpan` feed the owner
+ * page model (BDMS-1635). R6: the page-2 Weaver QR is supplied by the boundary
+ * helper buildWeaverQrDataUrl(well.name) (fixture override wins when present);
+ * absent/null well names keep printing no QR image. R2: the hydrograph comes
+ * from the fixture's own ordered observations through the production series
+ * builder + print options, rendered headless by scripts/fcn-hydrograph.ts.
  */
 const fixtureSheet = async (
   sheet: FixtureSheet,
@@ -133,19 +151,41 @@ const fixtureSheet = async (
     assets: sheet.assets,
     observations: sheet.observations,
     sensorDeployments: sheet.sensorDeployments,
-    hydrographImage: sheet.hydrograph
-      ? `data:image/png;base64,${(await readFile(path.join(REPO_ROOT, sheet.hydrograph))).toString('base64')}`
-      : null,
+    hydrographImage: await sheetHydrographImage(sheet),
     sampleMethodsBySampleId: sheet.sampleMethodsBySampleId ?? {},
     sampleContactsBySampleId: sheet.sampleContactsBySampleId,
     mapsQrDataUrl:
       sheet.mapsQrDataUrl !== undefined
         ? sheet.mapsQrDataUrl
         : await buildWellMapsQrDataUrl(sheet.well),
+    qrDataUrl:
+      sheet.qrDataUrl !== undefined
+        ? sheet.qrDataUrl
+        : await buildWeaverQrDataUrl(sheet.well.name),
+    fieldStaffContact: sheet.fieldStaffContact,
+    yearSpan: sheet.yearSpan,
     includeConfidentialContacts: options.includeConfidentialContacts === true,
     standalone: options.standalone,
+    includeOwnerPage: options.includeOwnerPage !== false,
     printedAt: new Date(printedAt),
   } as any)
+
+/**
+ * BDMS-1635 R2: the harness supplies the page-2 chart itself — the fixture's
+ * ordered observations go through buildHydrographDatasource + the one print
+ * options builder, then render headless via ECharts SSR (fcn-hydrograph.ts,
+ * no DOM). `hydrograph: null` is the fixture availability switch; a non-null
+ * fixture with no water-level series yields no chart (blank box), matching
+ * the HTML twin's "Hydrograph unavailable" state.
+ */
+const sheetHydrographImage = async (
+  sheet: FixtureSheet
+): Promise<string | null> => {
+  if (sheet.hydrograph === null) return null
+  return fieldSheetHydrographDataUrl(
+    buildHydrographDatasource(sheet.well, sheet.observations)
+  )
+}
 
 const fixtureDocument = async (fixture: Fixture) => {
   const sheets = fixture.batch ?? [fixture]
@@ -165,8 +205,13 @@ const fixtureDocument = async (fixture: Fixture) => {
       )
 }
 
-// BDMS-1634: page-1 parity collapses the packet to one page per sheet.
-const PAGES_PER_SHEET = 1
+// BDMS-1635: the page policy lives in the component (pagesFor); the harness
+// mirrors it so the assertion checks the contract, not a constant.
+const pagesPerSheet = (options: FixtureOptions): number =>
+  pagesFor({
+    standalone: options.standalone,
+    includeOwnerPage: options.includeOwnerPage !== false,
+  }).length
 
 async function renderFixtures(dir: string, out: string): Promise<void> {
   await fs.mkdir(out, { recursive: true })
@@ -181,12 +226,19 @@ async function renderFixtures(dir: string, out: string): Promise<void> {
       await readFile(path.join(dir, file), 'utf8')
     ) as Fixture
     const files: Record<string, number> = {}
-    // Page contract (BDMS-1634): one page per sheet; owner page is BDMS-1635.
-    const expectedPages = (fixture.batch ?? [fixture]).length * PAGES_PER_SHEET
+    // Page contract (BDMS-1635): sheets × pagesFor({includeOwnerPage}); the
+    // per-fixture option is authoritative (omitted ⇒ component default true).
+    const expectedPages =
+      (fixture.batch ?? [fixture]).length * pagesPerSheet(fixture.options)
     // Two renders: each is rasterised at its own resolution, and the pair
     // doubles as a determinism check.
     for (const dpi of [72, 150]) {
-      const document = await fixtureDocument(fixture)
+      // Document construction (incl. the R2 chart export's default visit-year
+      // clock read) runs under the same fixed now as the render, so both are
+      // deterministic per fixture.
+      const document = await withFixedNow(fixture.printedAt, () =>
+        fixtureDocument(fixture)
+      )
       const buffer = await withFixedNow(fixture.printedAt, () =>
         renderToBuffer(document as any)
       )
@@ -230,7 +282,7 @@ async function renderFixtures(dir: string, out: string): Promise<void> {
     throw new Error(`page contract broken:\n  ${wrongPageCounts.join('\n  ')}`)
   }
   console.log(
-    `Page contract: every sheet prints ${PAGES_PER_SHEET} page(s) (BDMS-1634)`
+    `Page contract: sheets × pagesFor({includeOwnerPage}) asserted for ${manifest.length} fixtures (BDMS-1635)`
   )
 }
 
@@ -248,7 +300,16 @@ async function main(): Promise<void> {
     )
     process.exit(run.status ?? 1)
   }
-  ;({ FieldCompilationNotesPdf, OcotilloDocument, buildWellMapsQrDataUrl, loadPdfFonts } = await loadApp())
+  ;({
+    FieldCompilationNotesPdf,
+    OcotilloDocument,
+    pagesFor,
+    buildWellMapsQrDataUrl,
+    buildWeaverQrDataUrl,
+    loadPdfFonts,
+    buildHydrographDatasource,
+    fieldSheetHydrographDataUrl,
+  } = await loadApp())
   await loadPdfFonts()
 
   const fixturesArg = argValue('--fixtures')

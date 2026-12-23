@@ -19,9 +19,9 @@ batch-single-well name until BDMS-1636; the reference branch's rename to
 `scripts/render-fcn.ts` passes `fixture.printedAt` through it — re-renders reproduce
 exactly (the harness also keeps the `withFixedNow` clock stub for any other
 wall-clock read).
-`options.includeOwnerPage` is retained for continuity with the reference set but
-is inert here: the BDMS-1634 component prints page 1 only and no owner page. The data was frozen
-from the reference script's factories (WL-0217 from the approved mockup);
+`options.includeOwnerPage` selects the BDMS-1635 owner leave-behind page; fixtures 06, 07, and 12
+keep it `false` as the batch toggle-off cases (the batch export now includes the owner page by
+default). The data was frozen from the reference script's factories (WL-0217 from the approved mockup);
 nothing here is imported at runtime.
 
 ```bash
@@ -45,11 +45,12 @@ identical bytes, and compares `pdftotext -bbox-layout` word boxes at 0.01 pt. It
 hashes whole PDFs: `/CreationDate` and `/ID` change on every render by design.
 `--text` compares extracted page text instead and prints only differing pages.
 
-Page contract (BDMS-1634): the parity packet prints **one page per sheet**, so a
-fixture renders `sheets × 1` pages. `01`–`15` are one sheet = 1 page each;
-`12-batch-three-mixed` is three wells = **3** pages. The owner leave-behind page
-arrives with BDMS-1635. Fifteen fixtures × two dpi = 30 PDFs per run, recorded in
-`manifest.json`.
+Page contract (BDMS-1635): a fixture renders `sheets × pagesFor({ standalone, includeOwnerPage }).length`
+pages — two per sheet when the owner page is on (the default and the batch default), one per sheet
+when toggled off. Fixtures 01–05, 08–11, 13–15, and `16-mockup-p2` are owner-on = 2 pages each;
+06/07 (`includeOwnerPage:false`, toggle-off cases) = 1 page each; `12-batch-three-mixed` (three wells,
+toggle off) = **3** pages. The harness computes expected page counts from `pagesFor`; the count is
+recorded in `manifest.json` for each fixture × dpi run.
 
 The reference branch `field-compilation-notes` carries the same 15-fixture set;
 fixtures 13–15 (acoustic settings, removed-only) were ported here with BDMS-1634.

@@ -1,11 +1,13 @@
 import {
   Box,
   Button,
+  Checkbox,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
   Divider,
+  FormControlLabel,
   LinearProgress,
   Table,
   TableBody,
@@ -27,6 +29,8 @@ export const ExportDialog = ({
   resolvedCount,
   filename,
   setFilename,
+  includeOwnerPage,
+  setIncludeOwnerPage,
 }: {
   open: boolean
   onClose: () => void
@@ -37,6 +41,8 @@ export const ExportDialog = ({
   resolvedCount: number
   filename: string
   setFilename: (value: string) => void
+  includeOwnerPage: boolean
+  setIncludeOwnerPage: (value: boolean) => void
 }) => {
   return (
     <Dialog
@@ -97,6 +103,22 @@ export const ExportDialog = ({
           disabled={isGenerating}
           helperText="The batch will be downloaded as a single PDF using this filename."
         />
+
+        <Box sx={{ mt: 2 }}>
+          <FormControlLabel
+            control={
+              <Checkbox
+                checked={includeOwnerPage}
+                onChange={(e) => setIncludeOwnerPage(e.target.checked)}
+                disabled={isGenerating}
+              />
+            }
+            label="Include owner sheet"
+          />
+          <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+            Adds the owner leave-behind page after each well&apos;s field sheet.
+          </Typography>
+        </Box>
 
         {isGenerating && (
           <Box sx={{ mt: 2 }}>

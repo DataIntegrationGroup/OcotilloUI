@@ -12,6 +12,7 @@ import {
   isGroundwaterObservation,
   isNum,
   measuringNotesText,
+  mobileOf,
   newestFirst,
   recIntervalHours,
   recIntervalIsHourly,
@@ -20,8 +21,11 @@ import {
   unitOf,
   wiInt,
   wiMicGain,
+  yearSpanOf,
 } from './format'
 import type { AssetLike, EquipmentItem, Row, SheetObservation } from './types'
+
+export const READINGS_ROW_LIMIT = 10
 
 export const buildFieldSheetModel = ({
   well,
@@ -31,8 +35,10 @@ export const buildFieldSheetModel = ({
   sensorDeployments,
   sampleMethodsBySampleId,
   sampleContactsBySampleId,
-  includeConfidentialContacts,
+  fieldStaffContact,
+  yearSpan: historyYearSpan,
   printedAt = new Date(),
+  includeConfidentialContacts = false,
 }: {
   well: IWell
   contacts: IContact[]
@@ -41,6 +47,8 @@ export const buildFieldSheetModel = ({
   sensorDeployments: SensorDeploymentRow[]
   sampleMethodsBySampleId: Record<number, string>
   sampleContactsBySampleId?: Record<string, IContact | null | undefined>
+  fieldStaffContact?: IContact | undefined
+  yearSpan?: string
   includeConfidentialContacts: boolean
   printedAt?: Date
 }) => {
@@ -120,6 +128,11 @@ export const buildFieldSheetModel = ({
     else lastRows.push({ date: '', dtw: '', method: '', status: '', staff: '', siteNotes })
   }
 
+  const staffContact = fieldStaffContact
+    ? sanitizeContact(fieldStaffContact, includeConfidentialContacts)
+    : undefined
+  const lastDepthReading = ordered.find((o) => isNum(o.depth_to_water_bgs))
+
   const images = assets
     .filter((asset) => {
       const a = asset as AssetLike
@@ -138,6 +151,18 @@ export const buildFieldSheetModel = ({
     measuringNotes: measuringNotesText(well),
     images,
     depthUnit,
+    readings: ordered.slice(0, READINGS_ROW_LIMIT).map((o) => ({
+      date: formatSheetDate(o.observation_datetime),
+      bgs: fixed(o.depth_to_water_bgs),
+      status: levelStatusOf(o),
+    })),
+    lastRecorded: lastDepthReading
+      ? `Last recorded: ${fixed(lastDepthReading.depth_to_water_bgs)} ${unitOf(lastDepthReading.unit)} (${formatSheetDate(lastDepthReading.observation_datetime)})`
+      : '',
+    fieldStaff: staffContact
+      ? { name: text(staffContact.name), mobile: mobileOf(staffContact) }
+      : undefined,
+    yearSpan: historyYearSpan ?? yearSpanOf(ordered),
   }
 }
 
