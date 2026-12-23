@@ -1,7 +1,3 @@
-/**
- * Shared value formatting for both sheet pages (field sheet and owner
- * leave-behind). Pure; no react-pdf, no I/O.
- */
 import { APP_TIMEZONE } from '@/config/time'
 import type { IContact, IObservation, IWell } from '@/interfaces/ocotillo'
 import type { SensorDeploymentRow } from '@/utils'
@@ -11,10 +7,6 @@ export const isNum = (v: unknown): v is number => typeof v === 'number' && !Numb
 
 export const fixed = (v: unknown, digits = 2): string => (isNum(v) ? v.toFixed(digits) : '')
 
-/**
- * Unit as printed: the source record's `*_unit` / `unit`, normalized
- * (`ftbgs` is still feet), falling back to 'ft' when the record has none.
- */
 export const unitOf = (unit: string | null | undefined): string => {
   const u = (unit ?? '').trim()
   if (!u) return 'ft'
@@ -38,7 +30,6 @@ export const siteNameOf = (well: IWell): string =>
     )?.alternate_id ?? well.alternate_ids?.[0]?.alternate_id
   )
 
-// Same pick as well-show.tsx (NMOSE + OSEPOD); any NMOSE id is the fallback.
 export const oseOf = (well: IWell): string => {
   const ose = (well.alternate_ids ?? []).filter((alt) => alt?.alternate_organization === 'NMOSE')
   return text((ose.find((alt) => alt.relation === 'OSEPOD') ?? ose[0])?.alternate_id)
@@ -82,11 +73,6 @@ export const formatSheetDate = (value: string | Date | null | undefined): string
 
 
 
-/**
- * Water-level setting as printed (BDMS-1583 contract): integers only — no
- * decimals, no separators, no units. '' when the value is absent or not a
- * finite number, so the pair simply does not print.
- */
 export const wiInt = (v: unknown): string => {
   if (v == null) return ''
   const str = String(v).trim()
@@ -95,7 +81,6 @@ export const wiInt = (v: unknown): string => {
   return Number.isFinite(n) ? String(Math.trunc(n)) : ''
 }
 
-/** Mic Gain prints On / Off, never the raw bit (1 / '1' also count as on). */
 export const wiMicGain = (v: unknown): string => {
   if (v == null) return ''
   if (v === true || v === 1 || v === '1') return 'On'

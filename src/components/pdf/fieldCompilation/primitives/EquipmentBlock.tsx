@@ -1,10 +1,3 @@
-/**
- * Page-1 installed equipment (mockup pass 12, `.eq`): one block per device —
- * a 94 pt name slot beside label/value pairs. Missing facts simply do not
- * print; the settings line appears only when a setting exists; notes ride the
- * settings line pushed right, otherwise the end of line 1 — never their own
- * line. No devices -> nothing renders, band included (G2/G7).
- */
 import { Text, View } from '@react-pdf/renderer'
 import type { EquipmentItem } from '../model/types'
 import { fcnStyles as s } from '../styles/sheet'
@@ -24,8 +17,6 @@ export const EquipmentBlock = ({ items }: { items: EquipmentItem[] }) => {
       <Band>Installed Equipment</Band>
       <View style={s.eq}>
         {items.map((item, i) => {
-          // The note belongs to the settings line when there is one (pushed
-          // right); otherwise it is appended at the end of line 1.
           const noteOnSettings = item.settings.length > 0 && Boolean(item.notes)
           return (
             <View key={i} style={s.eqItem} wrap={false}>

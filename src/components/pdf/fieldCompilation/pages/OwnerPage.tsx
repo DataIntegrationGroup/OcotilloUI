@@ -1,9 +1,3 @@
-/**
- * Page 2 of the Field Compilation Notes packet: the owner leave-behind (Your
- * Well, hydrograph, today's measurement, recent readings, contact footer with
- * the Weaver QR). Whether it prints is the caller's choice (`includeOwnerPage`).
- */
-
 import { Image, Page, Path, Rect, Svg, Text, View } from '@react-pdf/renderer'
 import type { IContact, IWell } from '@/interfaces/ocotillo'
 import { buildWeaverLocationUrl } from '@/utils/wellPublicUrls'
@@ -15,7 +9,6 @@ import { ownerStyles } from '../styles/owner'
 import { fcnStyles } from '../styles/sheet'
 import { FCN_TOKENS, FONT, FONT_BOLD } from '../styles/tokens'
 
-// Shared sheet keys plus the owner-only ones, under the one name the JSX uses.
 const s = { ...fcnStyles, ...ownerStyles }
 
 const Logo = () => (
@@ -47,8 +40,6 @@ export const OwnerPage = ({
   model: FieldSheetModel
   hydrographImage?: string | null
   qrDataUrl?: string
-  /** Backend-resolved staff contact for this well; when present it wins over
-   *  the name match against the well's loaded contacts. */
   fieldStaffContact?: IContact
 }) => {
   const siteName = siteNameOf(well)
@@ -72,8 +63,6 @@ export const OwnerPage = ({
       </View>
 
       <View style={[s.fnInfo, s.p2Block]}>
-        {/* Mockup `.fn-info .row`: 1.05fr 0.975fr 0.975fr tracks. OSE # has no
-            backend field on this path, so it prints blank. */}
         <View style={[s.fnInfoRow, s.fnInfoRowGap]}>
           <InfoKv k="Site Name" v={siteName} gap flex={1.05} />
           <InfoKv k="Well Depth" v={depth ? `${depth} ${unitOf(well.well_depth_unit)}` : ''} gap flex={0.975} />
@@ -86,11 +75,7 @@ export const OwnerPage = ({
         </View>
       </View>
 
-      {/* Mockup `.hyd` → `.tm`: the two cards sit 2 pt apart, so the chart card
-          carries no bottom margin and the pass-8 SVG offset comes out of the
-          gap below it, not out of the page. */}
       <View style={s.hydbox} wrap={false}>
-        {/* Chart title only — the mockup (pass 6 line 2162) carries only Depth to Water · 2018–2026 */}
         <View style={s.hydTitleRow}>
           <Text style={s.hydTitle}>{model.yearSpan ? `Depth to Water · ${model.yearSpan}` : 'Depth to Water'}</Text>
         </View>
@@ -103,7 +88,6 @@ export const OwnerPage = ({
         )}
       </View>
 
-      {/* Mockup pass 6 `.tm`: title row — Today's Measurement left, last recorded right */}
       <View style={[s.tm, { marginBottom: 8.4 }]} wrap={false}>
         <View style={s.tmHead}>
           <Text style={s.tmTitle}>Today's Measurement</Text>
@@ -111,9 +95,6 @@ export const OwnerPage = ({
         </View>
         <Text style={s.tmSub}>Your water level measured on this visit:</Text>
         <View style={s.tmLine}>
-          {/* Mockup pass 8 `.tm-line .d{flex:0 0 50%}`: Date takes half the
-              write line, so Depth to water starts at the midpoint (Liz: "shift
-              DTW to make room for date"). */}
           <View style={s.tmDateCell}>
             <Text style={s.tmLabel}>Date:</Text>
           </View>
@@ -129,14 +110,10 @@ export const OwnerPage = ({
         rows={model.readings}
         style={[s.p2Block, { marginBottom: 6 }]}
       />
-      {/* Mockup pass 11 `.tblnote`: muted 7.6 pt note under the readings table. */}
       <Text style={s.tblNote}>
         Each date is one visit by a hydrographer. When the dots are far apart, no one measured your well in between.
       </Text>
 
-      {/* Mockup `.foot`: 6 pt above the rule, and the block is bottom-pinned,
-          so the 14 pt the pass-8 chart added has to come out of the gap, not
-          the footer. */}
       <View style={s.foot} wrap={false}>
         <View style={s.footR1}>
           <View style={s.qrblk}>
@@ -159,7 +136,6 @@ export const OwnerPage = ({
             ) : null}
           </View>
         </View>
-        {/* Mockup pass 11: one line, no staff address. */}
         <Text style={s.emailText}>For questions email us at nmbg-waterlevels@nmt.edu</Text>
       </View>
     </Page>

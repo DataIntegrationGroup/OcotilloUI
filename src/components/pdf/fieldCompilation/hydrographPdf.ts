@@ -13,16 +13,6 @@ import type { IPdfOptions } from '@/interfaces'
 import type { IHydrographDatasource, IHydrographOptions } from '@/interfaces/st2'
 import { buildFieldSheetHydrographOptions } from '@/pages/ocotillo/thing/hydrographDatasource'
 
-/**
- * Field Compilation Notes page-2 hydrograph: the one awaited chart → data-URL
- * builder for the preview, the well page's Download and the batch export.
- *
- * `build(series)` resolves to a data URL or an explicit error. Completion is
- * the chart's own `finished` signal (HydrographPngExporter); the timeout is
- * only a backstop, so "Hydrograph unavailable" on the sheet means a real
- * failure (or no data), never a race.
- */
-
 export type HydrographPdfResult =
   | { ok: true; dataUrl: string }
   | {
@@ -31,20 +21,16 @@ export type HydrographPdfResult =
       message?: string
     }
 
-/** Backstop only: a painted chart reports in well under this. */
 export const HYDROGRAPH_PDF_TIMEOUT_MS = 8000
 
-/** Chart options every field-sheet hydrograph is exported with (zoom slider / ticks unchanged). */
 export const FIELD_SHEET_HYDROGRAPH_OPTIONS: IHydrographOptions =
   buildFieldSheetHydrographOptions(
     PDF_DEFAULT_VALUES as IPdfOptions & Partial<IHydrographOptions>
   )
 
-/** Data URL for the sheet, or null (page 2 then prints "Hydrograph unavailable"). */
 export const hydrographImageOf = (result: HydrographPdfResult | null | undefined) =>
   result?.ok ? result.dataUrl : null
 
-/** A chart that throws while rendering settles its job instead of crashing the page. */
 class HydrographErrorBoundary extends Component<
   { onError: (message: string) => void; children?: ReactNode },
   { failed: boolean }
@@ -68,11 +54,6 @@ type Job = {
   settle: (result: HydrographPdfResult) => void
 }
 
-/**
- * Owns at most one off-screen chart. Render `element` somewhere in the tree
- * (it is null when idle); `build` mounts the chart, awaits completion and
- * unmounts it. A new `build` supersedes one still in flight.
- */
 export const useHydrographPdf = () => {
   const [job, setJob] = useState<Job | null>(null)
   const current = useRef<Job | null>(null)
@@ -87,7 +68,6 @@ export const useHydrographPdf = () => {
   const build = useCallback(
     (
       series: IHydrographDatasource[],
-      /** Year the sheet documents (defaults to today's); frames the print axis. */
       visitYear: number = new Date().getFullYear()
     ): Promise<HydrographPdfResult> => {
       current.current?.settle({ ok: false, error: 'superseded' })

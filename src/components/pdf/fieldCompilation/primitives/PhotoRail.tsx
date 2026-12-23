@@ -14,8 +14,6 @@ export const Photos = ({ images }: { images: BaseRecord[] }) => (
             <Image src={asset.signed_url ?? undefined} style={s.photoImage} />
           </View>
           <View style={s.capCol}>
-            {/* Mockup pass 8: the file name stands in as the caption until Liz
-                supplies real ones ("file name for now - caption eventually"). */}
             <Text style={s.cap}>{name}</Text>
           </View>
         </View>

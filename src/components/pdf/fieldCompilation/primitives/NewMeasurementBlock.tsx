@@ -3,19 +3,13 @@ import { FCN_TOKENS } from '../styles/tokens'
 import { fcnStyles as s } from '../styles/sheet'
 import { WInline } from './RuledNote'
 
-/** 6 · New Measurement — boxed write-on block that fills the rest of the sheet. */
 export const NewMeasurement = ({ previous }: { previous: string }) => (
   <View style={s.nm} wrap={false}>
-    {/* Mockup `.nm > .band`: heading left, the previous reading right, one
-        8 pt line on the bar itself (not a second line inside the box). */}
     <View style={s.nmBand}>
       <Text style={s.nmBandTitle}>New Measurement</Text>
       <Text style={s.nmBandPrev}>{previous}</Text>
     </View>
     <View style={s.nmbox}>
-      {/* Mockup pass 8: Date and Staff are single-line fields — the label sits
-          beside its write space instead of above it, and the continuous rule
-          under them is gone. The grid below takes the freed height. */}
       <View style={[s.wrow, s.nmItem]}>
         <WInline label="Date (MM/DD/YYYY)" bare />
         <WInline label="Staff" bare last />
@@ -42,8 +36,6 @@ export const NewMeasurement = ({ previous }: { previous: string }) => (
           </View>
         ))}
       </View>
-      {/* Mockup: Method | Level Status inline rules, then `.nm-notes`: the
-          one expanding field, a plain box that takes the remaining height. */}
       <View style={[s.wrow, s.nmItem]}>
         <WInline label="Method" />
         <WInline label="Level Status" last />
@@ -56,5 +48,4 @@ export const NewMeasurement = ({ previous }: { previous: string }) => (
   </View>
 )
 
-// Mockup pass 5: five rows, Time first; the correction rows were removed.
 const NM_ROWS = ['Time (24 h)', 'Hold (ft)', 'Cut (ft)', 'DTW Below MP (ft)', 'DTW BGS (ft)']

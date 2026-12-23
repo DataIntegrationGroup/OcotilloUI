@@ -7,11 +7,8 @@ import { fcnStyles as s } from '../styles/sheet'
 type PdfStyle = NonNullable<ComponentProps<typeof View>['style']>
 type Row = Record<string, string>
 
-// Mockup: every table header is `white-space: nowrap`. Through StyleSheet so
-// the registered style type carries it (the inline Text prop union does not).
 const thNowrap = StyleSheet.create({ thNowrap: { whiteSpace: 'nowrap' } }).thNowrap
 
-/** The sheet's table primitive: navy header row, ruled body, fr-width tracks. */
 export const PdfTable = ({
   cols,
   rows,
@@ -22,13 +19,9 @@ export const PdfTable = ({
   cols: Col[]
   rows: Row[]
   style?: PdfStyle
-  /** Body-cell overrides for one table (page 1 `.tbl.lm`); header untouched. */
   cellStyle?: PdfStyle
   cellTextStyle?: PdfStyle
 }) => {
-  // Mockup tables are CSS grids: tracks are exact fr shares of the row width.
-  // Flex-grow over `flexBasis: 0` instead distributes only the space left after
-  // each cell's padding/border, so the tracks drift right by up to 10 pt.
   const fr = cols.reduce((sum, c) => sum + (c.flex ?? 1), 0)
   const track = (c: Col): PdfStyle => ({
     width: `${((((c.flex ?? 1) / fr) * 100)).toFixed(4)}%`,
