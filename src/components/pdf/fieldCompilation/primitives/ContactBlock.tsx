@@ -1,6 +1,6 @@
 import { View } from '@react-pdf/renderer'
 import type { IContact } from '@/interfaces/ocotillo'
-import { mobileOf, phoneOf, text } from '../model/format'
+import { cardPhone, mobileOf, phoneOf, text } from '../model/format'
 import { CONTACT_GAP } from '../styles/layout'
 import { fcnStyles as s } from '../styles/sheet'
 import { FcnText } from './FcnText'
@@ -31,7 +31,7 @@ export const Contacts = ({
         <Kv k="Role / Relationship" v={text(secondary?.role)} width={cardWidth} />
         <Kv
           k="Phone"
-          v={phoneOf(secondary) || mobileOf(secondary)}
+          v={cardPhone(secondary)}
           width={cardWidth}
         />
       </View>

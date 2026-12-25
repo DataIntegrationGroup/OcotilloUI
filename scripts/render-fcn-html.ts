@@ -9,8 +9,8 @@
  *
  * Per fixture (or batch sheet): build the model with the app's own
  * `buildFieldSheetModel` + format helpers, emit semantic HTML per
- * scripts/fcn-html-output.ts (page 2 via the pure-TS chart in
- * scripts/fcn-hydrograph.ts), print with the machine's headless Chrome
+ * scripts/reference/fcn-html-output.reference.ts (page 2 via the pure-TS chart in
+ * scripts/reference/fcn-hydrograph.reference.ts), print with the machine's headless Chrome
  * (`--print-to-pdf`, same flags as OcotilloMockups/assets/render.sh), then run
  * scripts/ada/pdfua_post.py (artifact wrap + XMP/pdfuaid:part=1). Every output
  * must pass `tools/ada-pdf-check.py` with PDF/UA-1 PASS and 100% tagging, and
@@ -145,7 +145,7 @@ async function sheetHtml(
   ] = await Promise.all([
     import('../src/components/pdf/fieldCompilation/model/buildFieldSheetModel'),
     import('../src/components/pdf/chemistry/wellQrCode'),
-    import('./fcn-hydrograph'),
+    import('./reference/fcn-hydrograph.reference'),
   ])
 
   const model = buildFieldSheetModel({
@@ -166,7 +166,7 @@ async function sheetHtml(
     qr.buildWeaverQrDataUrl(sheet.well.name),
   ])
 
-  // Hydrograph (R10): the pure-TS print-mode chart (scripts/fcn-hydrograph.ts,
+  // Hydrograph (R10): the pure-TS print-mode chart (scripts/reference/fcn-hydrograph.reference.ts,
   // J2's buildHydrographDatasource + buildFieldSheetHydrographOptions) rendered
   // through ECharts SSR — same series and axis logic as useHydrographPdf().
   // Fixture availability switch: `hydrograph: null` leaves the chart empty,
@@ -184,7 +184,7 @@ async function sheetHtml(
     )
   }
 
-  const { fieldSheetPageHtml, ownerPageHtml } = await import('./fcn-html-output')
+  const { fieldSheetPageHtml, ownerPageHtml } = await import('./reference/fcn-html-output.reference')
   return {
     page1: fieldSheetPageHtml({ well: sheet.well, model, mapsQrDataUrl }),
     owner: ownerPageHtml({
@@ -229,7 +229,7 @@ async function renderFixtures(dir: string, out: string, only?: Set<string>): Pro
       if (includeOwnerPage) pages.push(html.owner!)
     }
 
-    const { buildSheetHtml } = await import('./fcn-html-output')
+    const { buildSheetHtml } = await import('./reference/fcn-html-output.reference')
     const html = buildSheetHtml({ pages })
     const htmlPath = path.join(out, `${fixture.name}.html`)
     const rawPath = path.join(out, `${fixture.name}.raw.pdf`)

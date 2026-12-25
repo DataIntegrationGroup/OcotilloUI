@@ -43,7 +43,7 @@ const loadApp = async () => ({
   ...(await import('../src/components/pdf/chemistry/wellQrCode')),
   ...(await import('../src/components/pdf/fonts')),
   ...(await import('../src/pages/ocotillo/thing/hydrographDatasource')),
-  ...(await import('./fcn-hydrograph')),
+  ...(await import('./reference/fcn-hydrograph.reference')),
 })
 type App = Awaited<ReturnType<typeof loadApp>>
 let FieldCompilationNotesPdf: App['FieldCompilationNotesPdf']
@@ -136,7 +136,7 @@ type Fixture = FixtureSheet & {
  * helper buildWeaverQrDataUrl(well.name) (fixture override wins when present);
  * absent/null well names keep printing no QR image. R2: the hydrograph comes
  * from the fixture's own ordered observations through the production series
- * builder + print options, rendered headless by scripts/fcn-hydrograph.ts.
+ * builder + print options, rendered headless by scripts/reference/fcn-hydrograph.reference.ts.
  */
 const fixtureSheet = async (
   sheet: FixtureSheet,
@@ -173,7 +173,7 @@ const fixtureSheet = async (
 /**
  * BDMS-1635 R2: the harness supplies the page-2 chart itself — the fixture's
  * ordered observations go through buildHydrographDatasource + the one print
- * options builder, then render headless via ECharts SSR (fcn-hydrograph.ts,
+ * options builder, then render headless via ECharts SSR (scripts/reference/fcn-hydrograph.reference.ts,
  * no DOM). `hydrograph: null` is the fixture availability switch; a non-null
  * fixture with no water-level series yields no chart (blank box), matching
  * the HTML twin's "Hydrograph unavailable" state.

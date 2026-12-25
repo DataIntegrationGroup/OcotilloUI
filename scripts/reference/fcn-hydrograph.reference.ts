@@ -15,11 +15,11 @@
  * re-expressed here.
  */
 import * as echarts from 'echarts'
-import { transform } from '../src/utils/Transform'
-import type { IHydrographDatasource, IHydrographOptions } from '../src/interfaces/st2'
-import { buildFieldSheetHydrographOptions } from '../src/pages/ocotillo/thing/hydrographDatasource'
-import type { IPdfOptions } from '../src/interfaces'
-import { PDF_DEFAULT_VALUES } from '../src/config'
+import { transform } from '../../src/utils/Transform'
+import type { IHydrographDatasource, IHydrographOptions } from '../../src/interfaces/st2'
+import { buildFieldSheetHydrographOptions } from '../../src/pages/ocotillo/thing/hydrographDatasource'
+import type { IPdfOptions } from '../../src/interfaces'
+import { PDF_DEFAULT_VALUES } from '../../src/config'
 
 /** Export box = the PDF card's aspect (555x228 pt, s.hydImage) at 2 px/pt —
  *  same constants as HydrographPngExporter.tsx / PRINT.scale in Hydrograph.tsx. */

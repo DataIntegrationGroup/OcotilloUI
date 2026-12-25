@@ -1,62 +1,61 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { Box, Stack } from '@mui/material'
 import { useDataProvider, useList, useResourceParams } from '@refinedev/core'
-import { captureEvent } from '@/analytics/posthog'
-import { useQuery } from '@tanstack/react-query'
 import { Show, useDataGrid } from '@refinedev/mui'
+import { useQuery } from '@tanstack/react-query'
 import { PencilIcon } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { useEffect, useMemo, useRef } from 'react'
+import { captureEvent } from '@/analytics/posthog'
+import {
+  AlternateIdsCard,
+  AttachmentsCard,
+  ChemistryCard,
+  ConstructionInfoCard,
+  ContactsCard,
+  CoreWellInfoCard,
+  EquipmentCard,
+  GeologyInformationCard,
+  HydrographCard,
+  InteractiveSatelliteMapCard,
+  MonitoringInfoCard,
+  NotesAccordion,
+  OSEPODInfoCard,
+  OwnerPermissionsCard,
+  RecentWaterLevelObservationsCard,
+  USGSInfoCard,
+  WaterLevelObservationRow,
+  WellPDFActionsButton,
+  WellScreensCard,
+  WellShowTitle,
+} from '@/components'
 import { EditPanelLayout } from '@/components/editing'
+import {
+  OcotilloHeaderButtons,
+  ocotilloCardHeaderProps,
+} from '@/components/OcotilloPageHeader'
+import { Button } from '@/components/ui/button'
 import { WellEditPanel } from '@/components/WellEdit/WellEditPanel'
+import { WELL_SHOW_TWO_COLUMN_MIN_PX } from '@/constants/breakpoints'
 import { TransducerObservationWithBlockResponse } from '@/generated/types.gen'
+import {
+  useAccessCapabilities,
+  useContainerMinWidth,
+  useSidebarPanelSync,
+  useWellCompilationData,
+  useWellDetails,
+} from '@/hooks'
 import {
   IAsset,
   IContact,
   IFieldEvent,
   IFieldEventParticipant,
   IGroup,
+  IObservation,
+  ISensor,
   IWell,
   IWellDetails,
-  IObservation,
-  ISample,
-  ISensor,
   IWellScreen,
 } from '@/interfaces/ocotillo'
-import { Box, Stack } from '@mui/material'
 import { IHydrographDatasource } from '@/interfaces/st2'
-import {
-  useAccessCapabilities,
-  useContainerMinWidth,
-  useSensorDeploymentRows,
-  useSidebarPanelSync,
-  useWellDetails,
-} from '@/hooks'
-import { WELL_SHOW_TWO_COLUMN_MIN_PX } from '@/constants/breakpoints'
-import {
-  CoreWellInfoCard,
-  InteractiveSatelliteMapCard,
-  HydrographCard,
-  RecentWaterLevelObservationsCard,
-  ContactsCard,
-  AttachmentsCard,
-  AlternateIdsCard,
-  USGSInfoCard,
-  OSEPODInfoCard,
-  WellPDFActionsButton,
-  WellScreensCard,
-  EquipmentCard,
-  NotesAccordion,
-  ConstructionInfoCard,
-  GeologyInformationCard,
-  WellShowTitle,
-  OwnerPermissionsCard,
-  MonitoringInfoCard,
-  WaterLevelObservationRow,
-  ChemistryCard,
-} from '@/components'
-import {
-  ocotilloCardHeaderProps,
-  OcotilloHeaderButtons,
-} from '@/components/OcotilloPageHeader'
 import { displayWellSiteName } from '@/utils'
 
 const EMPTY_ASSETS: IAsset[] = []
@@ -108,20 +107,12 @@ export const WellShow = () => {
     meta: { params: { thing_id: id } },
     queryOptions: {
       enabled: Boolean(id),
-      // Signed URLs expire after 15 minutes. Refresh the asset list every
-      // 10 minutes so preview and download links remain valid while the
-      // user is viewing the page.
       refetchInterval: 10 * 60 * 1000,
 
-      // Only refresh while the page is active to avoid unnecessary requests.
       refetchIntervalInBackground: false,
 
-      // Treat asset data as fresh for 9 minutes. The periodic refetch updates
-      // the signed URLs before they expire.
       staleTime: 9 * 60 * 1000,
 
-      // Refresh when navigating back to this page so asset associations and
-      // signed URLs reflect changes made elsewhere.
       refetchOnMount: 'always',
     },
   })
@@ -140,8 +131,6 @@ export const WellShow = () => {
   const deployments = detailsQuery.data?.deployments ?? EMPTY_DEPLOYMENTS
   const wellScreens = detailsQuery.data?.well_screens ?? EMPTY_WELL_SCREENS
   const fieldEvents = detailsQuery.data?.field_events ?? EMPTY_FIELD_EVENTS
-  // first_field_event is the oldest field event, returned separately by the API
-  // to avoid being cut off by the field_events page limit
   const firstVisitParticipants =
     detailsQuery.data?.first_field_event?.field_event_participants ??
     EMPTY_PARTICIPANTS
@@ -181,27 +170,15 @@ export const WellShow = () => {
       })
   }, [fieldEvents])
 
-  const latestSample = useMemo(() => {
-    const newestEvent = fieldEvents[0]
-    if (!newestEvent) return undefined
-    const firstActivity = newestEvent.field_activities?.[0]
-    return firstActivity?.samples?.[0] ?? undefined
-  }, [fieldEvents])
-
-  const sensorDeployments = useSensorDeploymentRows({
-    deployments,
-    sensors,
-  })
-
-  const isPdfDataLoading = isDetailsLoading || assetQuery.isLoading
+  const sheetSnapshot = useWellCompilationData(id, well)
 
   const { dataGridProps: idLinkDataGridProps } = useDataGrid({
     resource: `thing/${id}/id-link`,
     dataProviderName: 'ocotillo',
     queryOptions: {
       enabled: Boolean(id),
-      gcTime: 10 * 60 * 1000, // cached data for 10 minutes
-      staleTime: 5 * 60 * 1000, // get data fresh for 5 minutes,
+      gcTime: 10 * 60 * 1000,
+      staleTime: 5 * 60 * 1000,
     },
   })
 
@@ -504,16 +481,7 @@ export const WellShow = () => {
         headerButtons={() => (
           <OcotilloHeaderButtons>
             {canViewAmp ? (
-              <WellPDFActionsButton
-                isPreviewLoading={isDetailsLoading}
-                isDownloadLoading={isPdfDataLoading}
-                well={viewWell}
-                observations={recentObservations}
-                assets={assets}
-                contacts={contacts}
-                sample={latestSample as Partial<ISample> | undefined}
-                sensorDeployments={sensorDeployments}
-              />
+              <WellPDFActionsButton snapshot={sheetSnapshot} />
             ) : null}
             {canEditWell ? (
               <Button

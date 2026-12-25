@@ -2,12 +2,18 @@
 
 Fifteen frozen wells (`fixtures/*.json`) cut across BDMS-1633/1634: twelve for the
 BDMS-1633 "no visual change" proof plus the acoustic and removed-only fixtures (13–15)
-that landed with the BDMS-1634 page-1 parity work.
+that landed with the BDMS-1634 page-1 parity work. BDMS-1636 adds a dedicated
+single-well download pair, `17-single-well-owner-on` and `18-single-well-owner-off`,
+built from the same WL-0217 data and differing only in the owner toggle.
 
 Each file is `{ name, description, printedAt, well, contacts, assets, observations,
 sensorDeployments, options: { standalone, includeOwnerPage } }`, plus the optional
-sheet inputs the component also takes (`sampleMethodsBySampleId`, `hydrograph`: a
-repo-relative PNG or null, `options.includeConfidentialContacts`).
+sheet inputs the component also takes (`sampleMethodsBySampleId`,
+`sampleContactsBySampleId`, `fieldStaffContact`, `yearSpan`, QR overrides
+`mapsQrDataUrl`/`qrDataUrl`, `hydrograph`: a repo-relative PNG or null,
+`options.includeConfidentialContacts`). Both render harnesses build the QR data URLs and
+the hydrograph datasource from the well/observations unless a fixture override is set, so
+the QR links and owner-page chart are exercised in the rendered PDFs.
 `12-batch-three-mixed` holds its wells in `batch: [...]`; `07-batch-single-well`
 holds a `batch` array of exactly one well, so the single-well path is exercised
 through the batch code (`fixture.batch ?? [fixture]`). (Fixture 07 keeps its
@@ -28,6 +34,9 @@ nothing here is imported at runtime.
 # render all fixtures (each twice: <name>-72.pdf and <name>-150.pdf)
 node_modules/.bin/vite-node scripts/render-fcn.ts --fixtures src/test/fcn/fixtures --out /tmp/fcn-after
 
+# render the Forme twin (one PDF per fixture, <name>.pdf)
+node_modules/.bin/vite-node scripts/render-fcn-forme.ts --fixtures src/test/fcn/fixtures --out /tmp/fcn-forme
+
 # compare against a baseline render of the code before the change
 npm run test:pdf-diff -- <baselineDir> /tmp/fcn-after
 ```
@@ -47,10 +56,10 @@ hashes whole PDFs: `/CreationDate` and `/ID` change on every render by design.
 
 Page contract (BDMS-1635): a fixture renders `sheets × pagesFor({ standalone, includeOwnerPage }).length`
 pages — two per sheet when the owner page is on (the default and the batch default), one per sheet
-when toggled off. Fixtures 01–05, 08–11, 13–15, and `16-mockup-p2` are owner-on = 2 pages each;
-06/07 (`includeOwnerPage:false`, toggle-off cases) = 1 page each; `12-batch-three-mixed` (three wells,
-toggle off) = **3** pages. The harness computes expected page counts from `pagesFor`; the count is
-recorded in `manifest.json` for each fixture × dpi run.
+when toggled off. Fixtures 01–05, 08–11, 13–15, `16-mockup-p2`, and `17-single-well-owner-on` are
+owner-on = 2 pages each; 06/07/18 (`includeOwnerPage:false`, toggle-off cases) = 1 page each;
+`12-batch-three-mixed` (three wells, toggle off) = **3** pages. The harness computes expected page
+counts from `pagesFor`; the count is recorded in `manifest.json` for each fixture × dpi run.
 
 The reference branch `field-compilation-notes` carries the same 15-fixture set;
 fixtures 13–15 (acoustic settings, removed-only) were ported here with BDMS-1634.

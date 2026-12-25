@@ -49,6 +49,7 @@
     "@fief/fief": "^0.15.0-beta.2",
     "@fontsource-variable/outfit": "^5.2.8",
     "@fontsource-variable/public-sans": "^5.2.7",
+    "@formepdf/html": "0.34.1",
     "@glideapps/glide-data-grid": "^6.0.3",
     "@glideapps/glide-data-grid-cells": "^6.0.3",
     "@hookform/resolvers": "^5.2.2",
@@ -144,6 +145,7 @@
     "tailwindcss": "^4.3.0",
     "typescript": "^5.4.2",
     "vite": "^6.2.2",
+    "vite-plugin-wasm": "3.6.0",
     "vite-tsconfig-paths": "^5.0.1",
     "vitest": "^3.2.4"
   },

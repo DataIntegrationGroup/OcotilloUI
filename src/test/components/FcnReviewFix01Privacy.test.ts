@@ -15,6 +15,30 @@ const mockedUseAccessCapabilities = vi.hoisted(() => vi.fn())
 const mockedUseWellDetails = vi.hoisted(() => vi.fn())
 const captured = vi.hoisted(() => ({
   pdfSheetProps: [] as Array<Record<string, any>>,
+  renderedHtml: [] as string[],
+}))
+
+vi.mock('@/components/pdf/fieldCompilation/html/buildFieldSheetHtmlDocument', async () => {
+  const actual = await vi.importActual<
+    typeof import('@/components/pdf/fieldCompilation/html/buildFieldSheetHtmlDocument')
+  >('@/components/pdf/fieldCompilation/html/buildFieldSheetHtmlDocument')
+  return {
+    ...actual,
+    buildFieldSheetHtmlDocuments: (argsList: any[]) => {
+      captured.pdfSheetProps.push(...argsList)
+      return actual.buildFieldSheetHtmlDocuments(argsList)
+    },
+  }
+})
+
+vi.mock('@/components/pdf/forme/renderer', () => ({
+  renderHtmlToPdf: async (html: string, opts?: Record<string, any>) => {
+    captured.renderedHtml.push(html)
+    void opts
+    return { pdf: new Uint8Array([37, 80, 68, 70]), warnings: [] }
+  },
+  downloadPdfBytes: (_pdf: Uint8Array, filename: string) => filename,
+  pdfBytesToBlob: () => new Blob(['x'], { type: 'application/pdf' }),
 }))
 
 vi.mock('@refinedev/core', async () => {
@@ -92,21 +116,20 @@ vi.mock('@/components', () => ({
 
 vi.mock('@/components/AppBreadcrumb', () => ({ AppBreadcrumb: () => null }))
 
-vi.mock('@react-pdf/renderer', async () => {
-  const { renderToStaticMarkup } = await vi.importActual<
-    typeof import('react-dom/server')
-  >('react-dom/server')
+vi.mock('@react-pdf/renderer', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  pdf: (element: any) => ({
+    toBlob: async () => {
+      return new Blob(['pdf'])
+    },
+  }),
+}))
 
-  return {
-    pdf: (element: any) => ({
-      toBlob: async () => {
-        // Render the PDF element tree so captured sheet props are exercised.
-        renderToStaticMarkup(element)
-        return new Blob(['pdf'])
-      },
-    }),
-  }
-})
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
 
 vi.mock('@/components/pdf/chemistry/wellQrCode', () => ({
   buildWellMapsQrDataUrl: async () => null,
@@ -297,6 +320,7 @@ describe('WellBatchExport batch path passes contact data + capability (fix 01)',
     mockedUseAccessCapabilities.mockReset()
     mockedUseWellDetails.mockReset()
     captured.pdfSheetProps.length = 0
+    captured.renderedHtml.length = 0
     setupProvider()
     mockedUseNotification.mockReturnValue({ open: vi.fn() })
     mockedUseResourceParams.mockReturnValue({ id: '42' })
@@ -312,8 +336,6 @@ describe('WellBatchExport batch path passes contact data + capability (fix 01)',
     await runBatchExport()
 
     const last = captured.pdfSheetProps[captured.pdfSheetProps.length - 1]
-    // Newest-2 observations pick sample IDs [10, 7]; sample 10's failed
-    // fetch drops that row, leaving only sample 7.
     expect(last.sampleContactsBySampleId).toEqual({
       '7': PRIVATE_CONTACT,
     })
@@ -321,6 +343,7 @@ describe('WellBatchExport batch path passes contact data + capability (fix 01)',
       '7': 'Bailover',
     })
     expect(last.includeConfidentialContacts).toBe(false)
+    expect(captured.renderedHtml).toHaveLength(1)
   })
 
   it('keeps the raw contact name when the capability is present', async () => {

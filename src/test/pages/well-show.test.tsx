@@ -47,6 +47,13 @@ vi.mock('@/hooks', () => ({
     togglePanel: vi.fn(),
   }),
   useContainerMinWidth: () => false,
+  useWellCompilationData: () => ({
+    rows: [],
+    chartSeries: [],
+    yearSpan: '',
+    details: undefined,
+    isLoading: false,
+  }),
   useWellDetails: (id: unknown) => {
     mockedUseWellDetails(id)
     return {

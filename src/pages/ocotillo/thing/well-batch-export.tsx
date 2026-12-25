@@ -33,10 +33,9 @@ import {
   WellBundle,
   WellChipState,
 } from '@/interfaces/ocotillo'
-import { FieldCompilationNotesPdf, OcotilloDocument } from '@/components'
-import { pdf } from '@react-pdf/renderer'
 import { buildWellMapsQrDataUrl } from '@/components/pdf/chemistry/wellQrCode'
-import { loadPdfFonts } from '@/components/pdf/fonts'
+import { renderHtmlToPdf, downloadPdfBytes } from '@/components/pdf/forme/renderer'
+import { buildFieldSheetHtmlDocuments } from '@/components/pdf/fieldCompilation/html/buildFieldSheetHtmlDocument'
 import { waterLevelReadings } from '@/components/pdf/fieldCompilation/model/buildFieldSheetModel'
 import {
   type DeploymentLike,
@@ -108,7 +107,6 @@ export const WellBatchExport = () => {
           return
         }
 
-        // Avoid render loops by not rewriting unchanged records from autocomplete.
         if (
           existing.name !== well.name ||
           existing.release_status !== well.release_status ||
@@ -317,9 +315,6 @@ export const WellBatchExport = () => {
         ),
       ])
 
-      // Same water-level filtering + newest-first ordering the model applies
-      // before filling lastRows, so an empty chemistry observation can't push a
-      // fetched row's sample out (BDMS-1634, Copilot review 4951605444).
       const sampleIds = Array.from(
         new Set(
           waterLevelReadings(observations)
@@ -633,7 +628,6 @@ export const WellBatchExport = () => {
         }
 
         if (failedIds.length > 0) {
-          // Preserve previously loaded bundle data when refresh fails.
           failedIds.forEach((id) => {
             if (localBundlesByWellId[id]) return
             const cachedBundle = bundlesByWellId[id]
@@ -662,8 +656,6 @@ export const WellBatchExport = () => {
             })
             .join(', ')
 
-          // Don't interrupt successful batch exports with a hard error.
-          // Show a warning only when at least one sheet is still exportable.
           if (loadedBundles.length > 0) {
             notify?.({
               type: 'success',
@@ -696,37 +688,25 @@ export const WellBatchExport = () => {
         )
       ) as Record<number, string | null>
 
-      await loadPdfFonts()
-      const blob = await pdf(
-        <OcotilloDocument
-          title={baseFilename}
-          subject="Batch Well Field Data Report"
-        >
-          {bundlesForExport.map((bundle) => (
-            <FieldCompilationNotesPdf
-              key={bundle.well.id}
-              well={bundle.well}
-              contacts={bundle.contacts}
-              assets={bundle.assets}
-              observations={bundle.observations}
-              sensorDeployments={bundle.sensorDeployments}
-              sampleMethodsBySampleId={bundle.sampleMethodsBySampleId}
-              sampleContactsBySampleId={bundle.sampleContactsBySampleId}
-              mapsQrDataUrl={mapsQrDataUrlByWellId[bundle.well.id] ?? null}
-              standalone={false}
-              includeOwnerPage={includeOwnerPage}
-              includeConfidentialContacts={canViewConfidential}
-            />
-          ))}
-        </OcotilloDocument>
-      ).toBlob()
+      const html = buildFieldSheetHtmlDocuments(
+        bundlesForExport.map((bundle) => ({
+          well: bundle.well,
+          contacts: bundle.contacts,
+          assets: bundle.assets,
+          observations: bundle.observations,
+          sensorDeployments: bundle.sensorDeployments,
+          sampleMethodsBySampleId: bundle.sampleMethodsBySampleId,
+          sampleContactsBySampleId: bundle.sampleContactsBySampleId,
+          includeConfidentialContacts: canViewConfidential,
+          standalone: false,
+          includeOwnerPage,
+          mapsQrDataUrl: mapsQrDataUrlByWellId[bundle.well.id] ?? null,
+          title: baseFilename,
+        }))
+      )
+      const { pdf } = await renderHtmlToPdf(html)
 
-      const url = URL.createObjectURL(blob)
-      const link = document.createElement('a')
-      link.href = url
-      link.download = `${baseFilename}.pdf`
-      link.click()
-      URL.revokeObjectURL(url)
+      downloadPdfBytes(pdf, `${baseFilename}.pdf`)
       setProgress(100)
 
       notify?.({

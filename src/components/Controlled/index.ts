@@ -1,4 +1,3 @@
-export * from './ControlledCheckbox'
 export * from './ControlledDateField'
 export * from './ControlledEmailField'
 export * from './ControlledNumberField'
