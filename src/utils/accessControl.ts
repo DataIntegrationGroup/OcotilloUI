@@ -122,6 +122,10 @@ const resourcePolicies: Record<string, ResourcePolicy> = {
     delete: adminRoles,
     manage: adminRoles,
   },
+  // WIP sensor health page (dev and preview builds only, sample data). Same
+  // gate as HydroSync below: it is a field-staff tool beside the corrector,
+  // and the API's GET /sensor-health is on AMP.Editor to match.
+  'ocotillo.sensor-health': { list: editorRoles, show: editorRoles },
   // Editors correct and publish hydrographs. Deleting stored transducer
   // observations is irreversible, so it stays a tier above page access.
   'ocotillo.hydrograph-correction': {
@@ -350,6 +354,7 @@ export const canAccessResource = ({
 
   if (
     resource === 'ocotillo.hydrograph-correction' ||
+    resource === 'ocotillo.sensor-health' ||
     resource === 'ocotillo.thing-well-pdf-preview' ||
     resource === 'ocotillo.chemistry-report'
   ) {
