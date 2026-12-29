@@ -1,6 +1,6 @@
 import { useNotification } from '@refinedev/core'
 import { DownloadIcon } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { buildFieldSheetHtmlDocument } from '@/components/pdf/fieldCompilation/html/buildFieldSheetHtmlDocument'
 import {
   downloadPdfBytes,
@@ -12,12 +12,16 @@ import type { WellCompilationSnapshot } from '@/hooks/useWellCompilationData'
 import { buildWellFieldSheetHtmlArgs } from '@/hooks/useWellCompilationData'
 import { buildPdfFilename } from '@/utils'
 
+const DOWNLOAD_COOLDOWN_MS = 500
+
 export const WellPDFDownloadButton = ({
   snapshot,
   includeOwnerPage = true,
+  disabled = false,
 }: {
   snapshot: WellCompilationSnapshot
   includeOwnerPage?: boolean
+  disabled?: boolean
 }) => {
   const { open: notify } = useNotification()
   const {
@@ -26,9 +30,30 @@ export const WellPDFDownloadButton = ({
     canViewConfidential,
   } = useAccessCapabilities()
   const [isGenerating, setIsGenerating] = useState(false)
+  const downloadInFlight = useRef(false)
+  const cooldownTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const cooldownOption = useRef<string | null>(null)
+  const optionsKey = String(includeOwnerPage)
+
+  useEffect(
+    () => () => {
+      if (cooldownTimer.current) clearTimeout(cooldownTimer.current)
+    },
+    []
+  )
+
+  useEffect(() => {
+    if (!cooldownTimer.current || cooldownOption.current === optionsKey) return
+    clearTimeout(cooldownTimer.current)
+    cooldownTimer.current = null
+    cooldownOption.current = null
+    downloadInFlight.current = false
+    setIsGenerating(false)
+  }, [optionsKey])
 
   const well = snapshot.well
-  const disabled =
+  const buttonDisabled =
+    disabled ||
     snapshot.isLoading ||
     isPermissionsLoading ||
     !canViewAmp ||
@@ -36,7 +61,8 @@ export const WellPDFDownloadButton = ({
     !well?.id
 
   const handleDownload = async () => {
-    if (!well?.id) return
+    if (!well?.id || downloadInFlight.current) return
+    downloadInFlight.current = true
 
     try {
       setIsGenerating(true)
@@ -63,7 +89,14 @@ export const WellPDFDownloadButton = ({
         type: 'error',
       })
     } finally {
-      setIsGenerating(false)
+      if (cooldownTimer.current) clearTimeout(cooldownTimer.current)
+      cooldownOption.current = optionsKey
+      cooldownTimer.current = setTimeout(() => {
+        cooldownTimer.current = null
+        cooldownOption.current = null
+        downloadInFlight.current = false
+        setIsGenerating(false)
+      }, DOWNLOAD_COOLDOWN_MS)
     }
   }
 
@@ -71,7 +104,7 @@ export const WellPDFDownloadButton = ({
     <Button
       variant="outline"
       size="sm"
-      disabled={disabled}
+      disabled={buttonDisabled}
       onClick={handleDownload}
     >
       <DownloadIcon />

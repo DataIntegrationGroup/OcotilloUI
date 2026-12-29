@@ -22,6 +22,9 @@ export const esc = (v: unknown): string =>
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
 
+export const notesText = (value: string): string =>
+  esc(value).replace(/\n/g, '<br>')
+
 export const sheetCss = (): string => `
 @page{size:letter;margin:0}
 html,body{margin:0;padding:0;background:#fff}
@@ -187,7 +190,7 @@ ${withMobile && mobileOf(contact) ? kv('Mobile', mobileOf(contact)) : ''}
 
   const ruled = (label: string, value: string, boxed: boolean, lines: number) => `<div class="ruled-field">
 <p class="rl"><strong>${esc(label)}</strong></p>
-<div class="ra${boxed ? ' boxed' : ''}" style="min-height:${lines * 12}pt">${esc(value)}</div>
+<div class="ra${boxed ? ' boxed' : ''}" style="min-height:${lines * 12}pt">${notesText(value)}</div>
 </div>`
   const notes = [
     ruled('Pre-Visit Notes', '', true, 3),
@@ -201,13 +204,19 @@ ${withMobile && mobileOf(contact) ? kv('Mobile', mobileOf(contact)) : ''}
 
   const photos = hasPhotos
     ? `<div class="photos">
-${(m.images as Array<{ id?: number | string; name?: string | null; signed_url?: string | null }>)
-    .map(
-      (asset, i) => `<div class="photo">
-<div class="pf"><img alt="Well photo ${i + 1}: ${esc(text(asset?.name))}" src="${esc(asset?.signed_url ?? '')}"></div>
+${(m.images as Array<{ id?: number | string; name?: string | null; signed_url?: string | null; data_url?: string | null }>)
+    .map((asset, i) => {
+      const inlined = typeof asset?.data_url === 'string' && asset.data_url !== '' ? asset.data_url : null
+      const fixtureUrl =
+        typeof asset?.signed_url === 'string' && asset.signed_url.startsWith('data:')
+          ? asset.signed_url
+          : null
+      const src = inlined ?? fixtureUrl
+      return `<div class="photo">
+<div class="pf">${src ? `<img alt="Well photo ${i + 1}: ${esc(text(asset?.name))}" src="${esc(src)}">` : ''}</div>
 <p class="cap">${esc(text(asset?.name))}</p>
 </div>`
-    )
+    })
     .join('\n')}
 <p class="stackcap">Most recently updated photos</p>
 </div>`
@@ -232,7 +241,7 @@ ${photos}
 ${m.lastRows
     .map(
       (row) =>
-        `<tr>${lmCols.map((c) => { const v = (row as Record<string, unknown>)[c.key] ?? ''; return `<td${c.num ? ' class="num"' : ''}>${v ? esc(v) : '&#160;'}</td>`; }).join('')}</tr>`
+        `<tr>${lmCols.map((c) => { const v = (row as Record<string, unknown>)[c.key] ?? ''; return `<td${c.num ? ' class="num"' : ''}>${v ? (c.key === 'siteNotes' ? notesText(String(v)) : esc(v)) : '&#160;'}</td>`; }).join('')}</tr>`
     )
     .join('\n')}
 </tbody>

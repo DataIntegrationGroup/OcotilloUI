@@ -48,12 +48,14 @@ export const ReportRail = ({
           aria-pressed={includeOwnerPage}
         />
       </Box>
-      <Typography
-        variant="caption"
-        sx={{ display: 'block', mt: 0.5, color: 'text.secondary' }}
-      >
-        Adds page 2.
-      </Typography>
+      {includeOwnerPage ? (
+        <Typography
+          variant="caption"
+          sx={{ display: 'block', mt: 0.5, color: 'text.secondary' }}
+        >
+          Adds page 2.
+        </Typography>
+      ) : null}
       <Divider sx={{ my: 2 }} />
       <Typography variant="caption" sx={labelSx}>
         Report type

@@ -34,7 +34,10 @@ export function invalidateWellDetails(
   })
 }
 
-export function useWellDetails(id: WellDetailsId) {
+export function useWellDetails(
+  id: WellDetailsId,
+  { enabled = true }: { enabled?: boolean } = {}
+) {
   const dataProvider = useDataProvider()
   const queryClient = useQueryClient()
   const ocotilloDataProvider = useMemo(
@@ -44,7 +47,7 @@ export function useWellDetails(id: WellDetailsId) {
 
   const query = useQuery({
     queryKey: wellDetailsQueryKey(id),
-    enabled: Boolean(id),
+    enabled: enabled && Boolean(id),
     staleTime: WELL_DETAILS_STALE_TIME_MS,
     gcTime: WELL_DETAILS_GC_TIME_MS,
     queryFn: async () => {

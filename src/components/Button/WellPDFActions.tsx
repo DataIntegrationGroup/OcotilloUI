@@ -1,6 +1,6 @@
 import { useGo, useNotification } from '@refinedev/core'
 import { DownloadIcon, EyeIcon } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useParams } from 'react-router'
 import {
   CHEMISTRY_REPORT_DEFAULT_SECTIONS,
@@ -33,6 +33,8 @@ import { buildPdfFilename } from '@/utils'
 
 export type WellReportType = 'field-sheet' | 'chemistry-report'
 
+const DOWNLOAD_COOLDOWN_MS = 500
+
 const REPORT_TYPE_LABELS: Record<WellReportType, string> = {
   'field-sheet': 'Field sheet',
   'chemistry-report': 'Water Monitoring Report',
@@ -40,8 +42,10 @@ const REPORT_TYPE_LABELS: Record<WellReportType, string> = {
 
 export const WellPDFActionsButton = ({
   snapshot,
+  onPdfActionsOpen,
 }: {
   snapshot: WellCompilationSnapshot
+  onPdfActionsOpen?: () => void
 }) => {
   const go = useGo()
   const { id } = useParams()
@@ -57,6 +61,32 @@ export const WellPDFActionsButton = ({
     useState<WellReportType>('field-sheet')
   const [includeOwnerPage, setIncludeOwnerPage] = useState(true)
   const [isGenerating, setIsGenerating] = useState(false)
+  const [isReportOpened, setIsReportOpened] = useState(false)
+  const downloadInFlight = useRef(false)
+  const cooldownTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const cooldownOption = useRef<string | null>(null)
+  const optionsKey = `${includeOwnerPage}|${selectedReportType}`
+
+  useEffect(
+    () => () => {
+      if (cooldownTimer.current) clearTimeout(cooldownTimer.current)
+    },
+    []
+  )
+
+  useEffect(() => {
+    if (!cooldownTimer.current || cooldownOption.current === optionsKey) return
+    clearTimeout(cooldownTimer.current)
+    cooldownTimer.current = null
+    cooldownOption.current = null
+    downloadInFlight.current = false
+    setIsGenerating(false)
+  }, [optionsKey])
+
+  const markPdfActionsOpened = () => {
+    setIsReportOpened(true)
+    onPdfActionsOpen?.()
+  }
 
   const well = snapshot.well
   const contacts = snapshot.contacts
@@ -73,7 +103,7 @@ export const WellPDFActionsButton = ({
     fetchContinuous,
   } = useWellWaterMonitoringReport({
     thingId: id,
-    enabled: canProduceChemistryReport,
+    enabled: canProduceChemistryReport && isReportOpened,
   })
 
   const isChemistryUnavailable = !isChemistryLoading && !hasChemistry
@@ -169,7 +199,8 @@ export const WellPDFActionsButton = ({
   }
 
   const handleDownload = async () => {
-    if (!well?.id) return
+    if (!well?.id || downloadInFlight.current) return
+    downloadInFlight.current = true
 
     try {
       setIsGenerating(true)
@@ -193,7 +224,14 @@ export const WellPDFActionsButton = ({
         type: 'error',
       })
     } finally {
-      setIsGenerating(false)
+      if (cooldownTimer.current) clearTimeout(cooldownTimer.current)
+      cooldownOption.current = optionsKey
+      cooldownTimer.current = setTimeout(() => {
+        cooldownTimer.current = null
+        cooldownOption.current = null
+        downloadInFlight.current = false
+        setIsGenerating(false)
+      }, DOWNLOAD_COOLDOWN_MS)
     }
   }
 
@@ -204,7 +242,11 @@ export const WellPDFActionsButton = ({
       : 'Download field sheet'
 
   return (
-    <div className="inline-flex items-center rounded-md border bg-background shadow-sm">
+    <div
+      className="inline-flex items-center rounded-md border bg-background shadow-sm"
+      onPointerDownCapture={markPdfActionsOpened}
+      onFocusCapture={markPdfActionsOpened}
+    >
       <Select
         value={reportType}
         onValueChange={(value) =>

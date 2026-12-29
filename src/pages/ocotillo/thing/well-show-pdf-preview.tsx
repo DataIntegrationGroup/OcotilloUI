@@ -1,4 +1,4 @@
-import { Box, LinearProgress, Skeleton } from '@mui/material'
+import { Alert, Box, Button, LinearProgress, Skeleton } from '@mui/material'
 import { Show } from '@refinedev/mui'
 import { useEffect, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router'
@@ -20,47 +20,61 @@ import { ReportRail } from './components/ReportRail'
 
 export const WellShowPdfPreview = () => {
   const { id } = useParams()
-  const [searchParams] = useSearchParams()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const includeOwnerPage = searchParams.get('owner') !== 'off'
+  const setIncludeOwnerPage = (value: boolean) =>
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev)
+        if (value) next.delete('owner')
+        else next.set('owner', 'off')
+        return next
+      },
+      { replace: true }
+    )
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
-  const [isRendering, setIsRendering] = useState(true)
-  const [includeOwnerPage, setIncludeOwnerPage] = useState(
-    () => searchParams.get('owner') !== 'off'
-  )
-  const { canViewConfidential } = useAccessCapabilities()
+  const [error, setError] = useState<string | null>(null)
+  const [attempt, setAttempt] = useState(0)
+  const { canViewConfidential, isLoading: isPermissionsLoading } =
+    useAccessCapabilities()
 
   const snapshot = useWellCompilationData(id)
   const viewWell = snapshot.well
   const isLoading = snapshot.isLoading
 
-  useEffect(() => {
-    if (!isLoading) {
-      const timer = setTimeout(() => setIsRendering(false), 400)
-      return () => clearTimeout(timer)
-    }
-  }, [isLoading])
-
-  const progress = isLoading
-    ? Math.min(snapshot.progress, 75)
-    : !isRendering
-      ? 90
-      : 100
+  const progress = previewUrl ? 100 : Math.min(snapshot.progress, 90)
+  const retry = () => {
+    if (!viewWell) void snapshot.refetch?.()
+    setAttempt((n) => n + 1)
+  }
 
   useEffect(() => {
-    if (isLoading || viewWell?.id === undefined) return
+    if (isLoading || isPermissionsLoading) return
+    void attempt
     let cancelled = false
     let objectUrl: string | null = null
     const run = async () => {
-      const html = buildFieldSheetHtmlDocument(
-        buildWellFieldSheetHtmlArgs(snapshot, {
-          includeOwnerPage,
-          includeConfidentialContacts: canViewConfidential,
-          title: buildPdfFilename(viewWell),
-        })
-      )
-      const { pdf } = await renderHtmlToPdf(html)
-      if (cancelled) return
-      objectUrl = URL.createObjectURL(pdfBytesToBlob(pdf))
-      setPreviewUrl(objectUrl)
+      setError(null)
+      if (!viewWell) {
+        setError('This well could not be loaded.')
+        return
+      }
+      try {
+        const html = buildFieldSheetHtmlDocument(
+          buildWellFieldSheetHtmlArgs(snapshot, {
+            includeOwnerPage,
+            includeConfidentialContacts: canViewConfidential,
+            title: buildPdfFilename(viewWell),
+          })
+        )
+        const { pdf } = await renderHtmlToPdf(html)
+        if (cancelled) return
+        objectUrl = URL.createObjectURL(pdfBytesToBlob(pdf))
+        setPreviewUrl(objectUrl)
+      } catch (e) {
+        console.error(e)
+        if (!cancelled) setError('The PDF could not be generated.')
+      }
     }
     run()
     return () => {
@@ -68,7 +82,15 @@ export const WellShowPdfPreview = () => {
       if (objectUrl) URL.revokeObjectURL(objectUrl)
       setPreviewUrl(null)
     }
-  }, [isLoading, snapshot, viewWell, canViewConfidential, includeOwnerPage])
+  }, [
+    isLoading,
+    isPermissionsLoading,
+    snapshot,
+    viewWell,
+    canViewConfidential,
+    includeOwnerPage,
+    attempt,
+  ])
 
   return (
     <Show
@@ -97,6 +119,7 @@ export const WellShowPdfPreview = () => {
           <WellPDFDownloadButton
             snapshot={snapshot}
             includeOwnerPage={includeOwnerPage}
+            disabled={Boolean(error)}
           />
         </OcotilloHeaderButtons>
       )}
@@ -112,7 +135,26 @@ export const WellShowPdfPreview = () => {
         <Box
           sx={{ flex: 1, minWidth: 0, height: '90vh', position: 'relative' }}
         >
-          {isLoading || !previewUrl ? (
+          {error ? (
+            <Box
+              sx={{
+                position: 'absolute',
+                inset: 0,
+                zIndex: 2,
+                bgcolor: 'background.paper',
+                p: 2,
+              }}
+            >
+              <Alert severity="error">{error}</Alert>
+              <Button
+                size="small"
+                sx={{ mt: 1 }}
+                onClick={retry}
+              >
+                Retry
+              </Button>
+            </Box>
+          ) : !previewUrl ? (
             <Box
               sx={{
                 position: 'absolute',

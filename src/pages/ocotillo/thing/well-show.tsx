@@ -3,7 +3,7 @@ import { useDataProvider, useList, useResourceParams } from '@refinedev/core'
 import { Show, useDataGrid } from '@refinedev/mui'
 import { useQuery } from '@tanstack/react-query'
 import { PencilIcon } from 'lucide-react'
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { captureEvent } from '@/analytics/posthog'
 import {
   AlternateIdsCard,
@@ -170,7 +170,11 @@ export const WellShow = () => {
       })
   }, [fieldEvents])
 
-  const sheetSnapshot = useWellCompilationData(id, well)
+  const [isPdfActionsOpened, setIsPdfActionsOpened] = useState(false)
+
+  const sheetSnapshot = useWellCompilationData(id, well, {
+    enabled: isPdfActionsOpened,
+  })
 
   const { dataGridProps: idLinkDataGridProps } = useDataGrid({
     resource: `thing/${id}/id-link`,
@@ -481,7 +485,10 @@ export const WellShow = () => {
         headerButtons={() => (
           <OcotilloHeaderButtons>
             {canViewAmp ? (
-              <WellPDFActionsButton snapshot={sheetSnapshot} />
+              <WellPDFActionsButton
+                snapshot={sheetSnapshot}
+                onPdfActionsOpen={() => setIsPdfActionsOpened(true)}
+              />
             ) : null}
             {canEditWell ? (
               <Button

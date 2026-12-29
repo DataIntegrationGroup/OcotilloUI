@@ -24,9 +24,7 @@ const harness = vi.hoisted(() => ({
   renderedHtml: [] as string[],
 }))
 
-vi.mock('@/components/pdf/chemistry/wellQrCode', async (importOriginal) => ({
-  ...(await importOriginal<Record<string, unknown>>()),
-}))
+
 
 vi.mock('@/components/pdf/forme/renderer', () => ({
   renderHtmlToPdf: async (html: string) => {
@@ -66,6 +64,7 @@ vi.mock('@/components/AppBreadcrumb', () => ({
 
 vi.mock('@/components/pdf/chemistry/wellQrCode', () => ({
   buildWellMapsQrDataUrl: async () => 'data:image/png;base64,QRMOCK',
+  buildWeaverQrDataUrl: async () => null,
 }))
 
 // The page hands the compiled element tree to `pdf(...)`; @react-pdf/renderer

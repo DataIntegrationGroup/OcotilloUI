@@ -133,6 +133,7 @@ globalThis.ResizeObserver ??= class {
 
 vi.mock('@/components/pdf/chemistry/wellQrCode', () => ({
   buildWellMapsQrDataUrl: async () => null,
+  buildWeaverQrDataUrl: async () => null,
 }))
 
 vi.mock('@/pages/ocotillo/thing/components/BatchRouteMap', () => ({

@@ -1,12 +1,13 @@
 import { type BaseRecord, useDataProvider, useList } from '@refinedev/core'
 import { useQuery } from '@tanstack/react-query'
-import { useMemo } from 'react'
+import { useCallback, useMemo } from 'react'
 import type { WaterLevelObservationRow } from '@/components/card/RecentWaterLevelObservations'
 import {
   buildWeaverQrDataUrl,
   buildWellMapsQrDataUrl,
 } from '@/components/pdf/chemistry/wellQrCode'
 import type { FieldSheetHtmlArgs } from '@/components/pdf/fieldCompilation/html/buildFieldSheetHtmlDocument'
+import { inlineFieldSheetPhotos } from '@/components/pdf/fieldCompilation/html/fieldSheetPhotos'
 import type {
   IAsset,
   IContact,
@@ -193,6 +194,7 @@ export type WellCompilationSnapshot = {
   mapsQrDataUrl: string | null
   isLoading: boolean
   progress: number
+  refetch?: () => Promise<void>
 }
 
 export type FieldSheetOptions = {
@@ -249,16 +251,17 @@ const ASSET_QUERY_OPTIONS = {
 
 export const useWellCompilationData = (
   thingId: string | number | undefined,
-  well?: Pick<IWell, 'id' | 'name'> | null
+  well?: Pick<IWell, 'id' | 'name'> | null,
+  { enabled = true }: { enabled?: boolean } = {}
 ): WellCompilationSnapshot => {
   const dataProvider = useDataProvider()
-  const details = useWellDetails(thingId)
+  const details = useWellDetails(thingId, { enabled })
   const { result: assetResult, query: assetQuery } = useList<IAsset>({
     resource: 'asset',
     dataProviderName: 'ocotillo',
     meta: { params: { thing_id: thingId } },
     queryOptions: {
-      enabled: Boolean(thingId),
+      enabled: enabled && Boolean(thingId),
       ...ASSET_QUERY_OPTIONS,
     },
   })
@@ -287,7 +290,7 @@ export const useWellCompilationData = (
       sampleIdsKey,
     ] as const,
     queryFn: () => fetchSampleMaps(dataProvider('ocotillo'), model.rows),
-    enabled: Boolean(thingId) && sampleIds.length > 0,
+    enabled: enabled && Boolean(thingId) && sampleIds.length > 0,
     staleTime: 5 * 60 * 1000,
     gcTime: 10 * 60 * 1000,
   })
@@ -313,7 +316,7 @@ export const useWellCompilationData = (
       ])
       return { qrDataUrl: qrDataUrl ?? undefined, mapsQrDataUrl }
     },
-    enabled: Boolean(thingId && resolvedWell),
+    enabled: enabled && Boolean(thingId && resolvedWell),
     staleTime: 60 * 60 * 1000,
     gcTime: 60 * 60 * 1000,
   })
@@ -343,7 +346,26 @@ export const useWellCompilationData = (
   }, [model.rows, sampleMaps.sampleContactsBySampleId])
 
   const contacts = details.data?.contacts ?? EMPTY_CONTACTS
-  const assets = assetResult?.data ?? EMPTY_ASSETS
+  const assetRows = assetResult?.data ?? EMPTY_ASSETS
+  const photoAssetsKey = assetRows
+    .map((asset) => `${String((asset as { id?: unknown }).id ?? '')}:${String((asset as { signed_url?: string | null }).signed_url ?? '')}`)
+    .join('|')
+  const photoQuery = useQuery({
+    queryKey: [
+      'fcn-field-sheet-photos',
+      thingId == null ? '' : String(thingId),
+      photoAssetsKey,
+    ] as const,
+    queryFn: () => inlineFieldSheetPhotos(assetRows),
+    enabled: Boolean(thingId) && assetRows.length > 0,
+    staleTime: 5 * 60 * 1000,
+    gcTime: 10 * 60 * 1000,
+  })
+  const assets = photoQuery.data ?? assetRows
+  const { refetch: refetchDetails } = details.query
+  const refetch = useCallback(async () => {
+    await refetchDetails()
+  }, [refetchDetails])
 
   return useMemo(
     () => ({
@@ -362,6 +384,7 @@ export const useWellCompilationData = (
       mapsQrDataUrl: qrQuery.data?.mapsQrDataUrl ?? null,
       isLoading,
       progress,
+      refetch,
     }),
     [
       resolvedWell,
@@ -375,6 +398,7 @@ export const useWellCompilationData = (
       qrQuery.data,
       isLoading,
       progress,
+      refetch,
     ]
   )
 }

@@ -2,7 +2,7 @@ import { CssBaseline, GlobalStyles } from '@mui/material'
 import { LocalizationProvider } from '@mui/x-date-pickers'
 import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs'
 import { Action, IResourceItem, Refine } from '@refinedev/core'
-import { RefineSnackbarProvider, useNotificationProvider } from '@refinedev/mui'
+import { useNotificationProvider } from '@refinedev/mui'
 import routerProvider, {
   DocumentTitleHandler,
   UnsavedChangesNotifier,
@@ -12,6 +12,7 @@ import { ReactNode } from 'react'
 import { AppBreadcrumb } from '@/components/AppBreadcrumb'
 import { CopyPasteTracking } from '@/components/analytics/CopyPasteTracking'
 import { ErrorBoundary } from '@/components/analytics/ErrorBoundary'
+import { NotificationSnackbarProvider } from '@/components/NotificationSnackbarProvider'
 import { PostHogIdentify } from '@/components/analytics/PostHogIdentify'
 import { PostHogPageview } from '@/components/analytics/PostHogPageview'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -73,7 +74,7 @@ export const AppProviders = ({ children }: { children: ReactNode }) => (
     <TooltipProvider>
       <CssBaseline />
       <GlobalStyles styles={{ html: { WebkitFontSmoothing: 'auto' } }} />
-      <RefineSnackbarProvider>
+      <NotificationSnackbarProvider>
         <Refine
           authProvider={authentikAuthProvider}
           dataProvider={{
@@ -112,7 +113,7 @@ export const AppProviders = ({ children }: { children: ReactNode }) => (
             </SearchProvider>
           </LocalizationProvider>
         </Refine>
-      </RefineSnackbarProvider>
+      </NotificationSnackbarProvider>
     </TooltipProvider>
   </ColorModeContextProvider>
 )
