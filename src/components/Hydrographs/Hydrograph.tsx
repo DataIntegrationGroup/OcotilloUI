@@ -175,9 +175,12 @@ export const Hydrograph = forwardRef<HydrographHandle, HydrographProps>(
           printVisitYear && Number.isFinite(printVisitYear)
             ? printVisitYear
             : lastYear
-        const frameEndYear = Math.max(lastYear + 1, visitYear + 1)
+        // The last calendar-year band stays empty for the hydrographer's fresh
+        // reading: end at Jan 1 after max(last reading year, visit year), matching
+        // the mockup's empty 2026 band.
+        const frameEndYear = Math.max(lastYear + 2, visitYear + 1)
         const xMin = hasData ? new Date(firstYear, 0, 1).getTime() : undefined
-        const xMax = hasData ? new Date(frameEndYear, 1, 1).getTime() : undefined
+        const xMax = hasData ? new Date(frameEndYear, 0, 1).getTime() : undefined
         const step = 0.5
         const yMin = hasData
           ? Math.floor(Math.min(...values) / step) * step - step

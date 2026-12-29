@@ -203,8 +203,8 @@ describe('HydrographPngExporter (print mode)', () => {
     })
     expect(h.lastOption.graphic[0].top).toBe(6)
     expect(h.lastOption.xAxis[0].min).toBe(new Date(2024, 0, 1).getTime())
-    expect(h.lastOption.xAxis[0].max).toBe(new Date(2027, 1, 1).getTime())
-    expect(h.lastOption.xAxis[1].data).toEqual(['2024', '2025', '2026'])
+    expect(h.lastOption.xAxis[0].max).toBe(new Date(2028, 0, 1).getTime())
+    expect(h.lastOption.xAxis[1].data).toEqual(['2024', '2025', '2026', '2027'])
   })
 })
 

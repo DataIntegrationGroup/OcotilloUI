@@ -85,9 +85,11 @@ export const buildPrintChartOption = (
   const lastYear = new Date(Math.max(...times)).getFullYear()
   const resolvedVisitYear =
     visitYear && Number.isFinite(visitYear) ? visitYear : lastYear
-  const frameEndYear = Math.max(lastYear + 1, resolvedVisitYear + 1)
+  // One whole empty calendar-year band at the right edge for the hydrographer's
+  // fresh reading: end at Jan 1 after max(last reading year, visit year).
+  const frameEndYear = Math.max(lastYear + 2, resolvedVisitYear + 1)
   const xMin = new Date(firstYear, 0, 1).getTime()
-  const xMax = new Date(frameEndYear, 1, 1).getTime()
+  const xMax = new Date(frameEndYear, 0, 1).getTime()
   const step = 0.5
   const yMin = Math.floor(Math.min(...values) / step) * step - step
   const yMax = Math.ceil(Math.max(...values) / step) * step + step

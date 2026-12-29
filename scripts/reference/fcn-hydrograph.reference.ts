@@ -87,9 +87,9 @@ const chartChartData = (
 
 /**
  * Port of Hydrograph.tsx's `printMode` chartOption branch: whole-calendar-year
- * axis (Jan 1 of the first data year -> Feb 1 of `visitYear + 1`, leaving one
- * extra month at the graph end), year labels
- * on a category band per year through `visitYear + 1`, y bounds rounded to 0.5
+ * axis (Jan 1 of the first data year -> Jan 1 of `frameEndYear`, leaving one
+ * whole empty year band at the graph end for the fresh reading), year labels
+ * on a category band per year through `frameEndYear - 1`, y bounds rounded to 0.5
  * steps with a half-step margin, inverted, mockup print tokens.
  */
 export const buildPrintChartOption = (
@@ -111,11 +111,11 @@ export const buildPrintChartOption = (
   const lastYear = new Date(Math.max(...times)).getFullYear()
   const resolvedVisitYear =
     visitYear && Number.isFinite(visitYear) ? visitYear : lastYear
-  const frameEndYear = Math.max(lastYear + 1, resolvedVisitYear + 1)
+  const frameEndYear = Math.max(lastYear + 2, resolvedVisitYear + 1)
   const xMin = new Date(firstYear, 0, 1).getTime()
-  // Keep the mockup's whole-year band geometry and add one empty month at the
-  // right edge for the field reading: Jan 1 firstYear -> Feb 1 frameEndYear.
-  const xMax = new Date(frameEndYear, 1, 1).getTime()
+  // Whole calendar-year bands: Jan 1 firstYear -> Jan 1 frameEndYear, so the
+  // final band is empty for the hydrographer's fresh reading.
+  const xMax = new Date(frameEndYear, 0, 1).getTime()
   // Half a unit of margin beyond the rounded bounds: 37.6…39.71 prints
   // 37.0…40.5 in 0.5 steps, which is what the mockup's tick column shows.
   const step = 0.5
