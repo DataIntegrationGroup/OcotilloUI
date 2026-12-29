@@ -177,7 +177,7 @@ export const Hydrograph = forwardRef<HydrographHandle, HydrographProps>(
             : lastYear
         const frameEndYear = Math.max(lastYear + 1, visitYear + 1)
         const xMin = hasData ? new Date(firstYear, 0, 1).getTime() : undefined
-        const xMax = hasData ? new Date(frameEndYear, 0, 1).getTime() : undefined
+        const xMax = hasData ? new Date(frameEndYear, 1, 1).getTime() : undefined
         const step = 0.5
         const yMin = hasData
           ? Math.floor(Math.min(...values) / step) * step - step

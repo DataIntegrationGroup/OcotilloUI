@@ -87,7 +87,7 @@ export const buildPrintChartOption = (
     visitYear && Number.isFinite(visitYear) ? visitYear : lastYear
   const frameEndYear = Math.max(lastYear + 1, resolvedVisitYear + 1)
   const xMin = new Date(firstYear, 0, 1).getTime()
-  const xMax = new Date(frameEndYear, 0, 1).getTime()
+  const xMax = new Date(frameEndYear, 1, 1).getTime()
   const step = 0.5
   const yMin = Math.floor(Math.min(...values) / step) * step - step
   const yMax = Math.ceil(Math.max(...values) / step) * step + step
