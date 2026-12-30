@@ -215,4 +215,4 @@ export const sanitizeFilenamePart = (value: string) =>
     .replace(/^_+|_+$/g, '')
 
 export const safeFilenamePrefix = (value: string) =>
-  sanitizeFilenamePart(value) || 'FieldSheets_Batch'
+  sanitizeFilenamePart(value) || buildBatchFilename()

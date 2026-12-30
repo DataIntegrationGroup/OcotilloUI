@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Alert,
   Autocomplete,
@@ -27,7 +27,6 @@ import { AppBreadcrumb } from '@/components/AppBreadcrumb'
 import {
   IContact,
   IObservation,
-  ISample,
   IWell,
   IWellDetails,
   WellBundle,
@@ -38,13 +37,17 @@ import {
   buildWellMapsQrDataUrl,
 } from '@/components/pdf/chemistry/wellQrCode'
 import { renderHtmlToPdf, downloadPdfBytes } from '@/components/pdf/forme/renderer'
-import { buildFieldSheetHtmlDocuments } from '@/components/pdf/fieldCompilation/html/buildFieldSheetHtmlDocument'
+import {
+  buildFieldSheetHtmlDocument,
+  buildFieldSheetHtmlDocuments,
+} from '@/components/pdf/fieldCompilation/html/buildFieldSheetHtmlDocument'
 import { inlineFieldSheetPhotos } from '@/components/pdf/fieldCompilation/html/fieldSheetPhotos'
 import { waterLevelReadings } from '@/components/pdf/fieldCompilation/model/buildFieldSheetModel'
 import {
   type DeploymentLike,
   type SensorLike,
   buildBatchFilename,
+  buildPdfFilename,
   buildSensorDeploymentRows,
   buildSnapshotFromBundle,
   buildWellLookup,
@@ -64,7 +67,12 @@ import {
   buildWellCompilationModel,
   buildWellFieldSheetHtmlArgs,
 } from '@/hooks/useWellCompilationData'
-import { fetchSampleMaps } from './useSampleMaps'
+import {
+  createSampleCache,
+  fetchSampleMaps,
+  fetchSampleMapsByIds,
+  type SampleCache,
+} from './useSampleMaps'
 import { BatchRouteMap } from './components/BatchRouteMap'
 import { ExportDialog } from './components/ExportDialog'
 const TOKEN_RESOLVE_CONCURRENCY = 5
@@ -116,6 +124,8 @@ export const WellBatchExport = () => {
   const [progress, setProgress] = useState(0)
   const [filename, setFilename] = useState(buildBatchFilename())
   const [includeOwnerPage, setIncludeOwnerPage] = useState(true)
+  const [downloadingWellId, setDownloadingWellId] = useState<number | null>(null)
+  const chipDownloadInFlight = useRef(false)
 
   const upsertWells = useCallback((wells: readonly IWell[]) => {
     if (wells.length === 0) return
@@ -284,7 +294,7 @@ export const WellBatchExport = () => {
   const chipSummary = summarizeWellChips(chips)
 
   const fetchBundle = useCallback(
-    async (wellId: number): Promise<WellBundle> => {
+    async (wellId: number, cache: SampleCache): Promise<WellBundle> => {
       if (!ocotilloDataProvider.custom) {
         throw new Error('Ocotillo data provider custom method is not available')
       }
@@ -341,7 +351,7 @@ export const WellBatchExport = () => {
             return [] as Partial<IObservation>[]
           }
         ),
-        fetchSampleMaps(ocotilloDataProvider, model.rows),
+        fetchSampleMaps(ocotilloDataProvider, model.rows, cache),
       ])
 
       const assets = await inlineFieldSheetPhotos(assetRows)
@@ -355,35 +365,10 @@ export const WellBatchExport = () => {
         )
       )
 
-      const sampleResolutions =
-        sampleIds.length > 0
-          ? (
-              await Promise.allSettled(
-                sampleIds.map((sampleId) =>
-                  ocotilloDataProvider.getOne<ISample>({
-                    resource: 'ocotillo.sample',
-                    id: sampleId,
-                  })
-                )
-              )
-            )
-              .map((result, index) => {
-                if (result.status !== 'fulfilled') return null
-                const sample = result.value.data as ISample
-                return [
-                  sampleIds[index],
-                  sample.sample_method?.trim() || '-',
-                  sample.contact ?? null,
-                ] as const
-              })
-              .filter(Boolean) as Array<readonly [number, string, IContact | null]>
-          : []
-
-      const sampleMethodsBySampleId = Object.fromEntries(
-        sampleResolutions.map(([sampleId, method]) => [sampleId, method] as const)
-      )
-      const sampleContactsBySampleId = Object.fromEntries(
-        sampleResolutions.map(([sampleId, , contact]) => [String(sampleId), contact] as const)
+      const inlineSampleMaps = await fetchSampleMapsByIds(
+        ocotilloDataProvider,
+        sampleIds,
+        cache
       )
 
       const qrDataUrl = await buildWeaverQrDataUrl(wellDetails.well.name)
@@ -405,8 +390,8 @@ export const WellBatchExport = () => {
           (wellDetails.deployments ?? []) as DeploymentLike[],
           (wellDetails.sensors ?? []) as SensorLike[]
         ),
-        sampleMethodsBySampleId,
-        sampleContactsBySampleId,
+        sampleMethodsBySampleId: inlineSampleMaps.sampleMethodsBySampleId,
+        sampleContactsBySampleId: inlineSampleMaps.sampleContactsBySampleId,
         chartSeries: model.chartSeries,
         yearSpan: model.yearSpan,
         qrDataUrl,
@@ -623,6 +608,7 @@ export const WellBatchExport = () => {
     setIsGenerating(true)
     setProgress(0)
     const baseFilename = safeFilenamePrefix(filename)
+    const sampleCache = createSampleCache(ocotilloDataProvider)
 
     try {
       const results = await mapWithConcurrency(
@@ -633,7 +619,7 @@ export const WellBatchExport = () => {
             return {
               status: 'fulfilled' as const,
               id,
-              value: await fetchBundle(id),
+              value: await fetchBundle(id, sampleCache),
             }
           } catch (error) {
             return {
@@ -729,6 +715,41 @@ export const WellBatchExport = () => {
     } finally {
       setIsGenerating(false)
       setProgress(0)
+    }
+  }
+
+  const downloadWellFieldSheet = async (wellId: number) => {
+    if (chipDownloadInFlight.current) return
+    chipDownloadInFlight.current = true
+    setDownloadingWellId(wellId)
+
+    try {
+      const bundle =
+        bundlesByWellId[wellId] ??
+        (await fetchBundle(wellId, createSampleCache(ocotilloDataProvider)))
+
+      const snapshot = buildSnapshotFromBundle(bundle)
+      snapshot.mapsQrDataUrl = await buildWellMapsQrDataUrl(bundle.well)
+
+      const filename = buildPdfFilename(bundle.well)
+      const html = buildFieldSheetHtmlDocument(
+        buildWellFieldSheetHtmlArgs(snapshot, {
+          includeOwnerPage,
+          includeConfidentialContacts: canViewConfidential,
+          title: filename,
+        })
+      )
+      const { pdf } = await renderHtmlToPdf(html)
+      downloadPdfBytes(pdf, filename)
+    } catch {
+      notifyBatch?.({
+        type: 'error',
+        message: 'Field sheet download failed',
+        description: resolvedNameById.get(wellId) ?? String(wellId),
+      })
+    } finally {
+      chipDownloadInFlight.current = false
+      setDownloadingWellId(null)
     }
   }
 
@@ -925,13 +946,51 @@ export const WellBatchExport = () => {
                   {chips.map((chip) => (
                     <Chip
                       key={chip.query}
-                      label={formatWellChipLabel(
-                        chip,
-                        chip.wellId !== undefined
-                          ? wellsById.get(chip.wellId)?.name
-                          : undefined
-                      )}
+                      label={
+                        chip.status === 'resolved' && chip.wellId !== undefined ? (
+                          <Box
+                            component="span"
+                            sx={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 0.5,
+                            }}
+                          >
+                            {formatWellChipLabel(
+                              chip,
+                              wellsById.get(chip.wellId)?.name
+                            )}
+                            <IconButton
+                              size="small"
+                              component="span"
+                              aria-label="Download field sheet"
+                              disabled={downloadingWellId !== null}
+                              onClick={(event) => {
+                                event.stopPropagation()
+                                void downloadWellFieldSheet(chip.wellId!)
+                              }}
+                              sx={{ p: 0.25, ml: 0.25, color: 'inherit' }}
+                            >
+                              <FileDownload sx={{ fontSize: 14 }} />
+                            </IconButton>
+                          </Box>
+                        ) : (
+                          formatWellChipLabel(
+                            chip,
+                            chip.wellId !== undefined
+                              ? wellsById.get(chip.wellId)?.name
+                              : undefined
+                          )
+                        )
+                      }
                       onDelete={() => removeChip(chip.query)}
+                      onClick={
+                        chip.status === 'resolved' && chip.wellId !== undefined
+                          ? () => {
+                              void downloadWellFieldSheet(chip.wellId!)
+                            }
+                          : undefined
+                      }
                       size="small"
                       sx={{
                         bgcolor:

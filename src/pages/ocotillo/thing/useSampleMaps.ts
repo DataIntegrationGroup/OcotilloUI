@@ -33,13 +33,50 @@ type SampleProvider = {
   getOne: (params: { resource: string; id: number }) => Promise<{ data: unknown }>
 }
 
-export const fetchSampleMaps = async (
+export type SampleCache = {
+  getOne: (id: number) => Promise<{ data: unknown }>
+}
+
+export const createSampleCache = (provider: SampleProvider): SampleCache => {
+  const fulfilled = new Map<number, { data: unknown }>()
+  const pending = new Map<number, Promise<{ data: unknown }>>()
+
+  return {
+    getOne: (id: number) => {
+      if (fulfilled.has(id)) return Promise.resolve(fulfilled.get(id)!)
+
+      const inFlight = pending.get(id)
+      if (inFlight) return inFlight
+
+      const request = provider
+        .getOne({ resource: 'ocotillo.sample', id })
+        .then((result) => {
+          pending.delete(id)
+          fulfilled.set(id, result)
+          return result
+        })
+        .catch((error) => {
+          pending.delete(id)
+          throw error
+        })
+
+      pending.set(id, request)
+      return request
+    },
+  }
+}
+
+export const fetchSampleMapsByIds = async (
   provider: SampleProvider,
-  observations: readonly ObservationLike[]
+  sampleIds: readonly number[],
+  cache?: SampleCache | null
 ) => {
-  const sampleIds = latestSampleIds(observations)
   const settled = await Promise.allSettled(
-    sampleIds.map((id) => provider.getOne({ resource: 'ocotillo.sample', id }))
+    sampleIds.map((id) =>
+      cache
+        ? cache.getOne(id)
+        : provider.getOne({ resource: 'ocotillo.sample', id })
+    )
   )
   const samples = settled
     .map((result, index) =>
@@ -66,3 +103,9 @@ export const fetchSampleMaps = async (
     ) as Record<string, IContact | null>,
   }
 }
+
+export const fetchSampleMaps = async (
+  provider: SampleProvider,
+  observations: readonly ObservationLike[],
+  cache?: SampleCache | null
+) => fetchSampleMapsByIds(provider, latestSampleIds(observations), cache)

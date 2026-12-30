@@ -1,11 +1,14 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   buildBatchFilename,
   buildSnapshotFromBundle,
   expandPasteLines,
   parseIds,
+  safeFilenamePrefix,
   selectBundleResults,
 } from '@/utils/WellBatchExport'
+import { buildFieldSheetHtmlDocuments } from '@/components/pdf/fieldCompilation/html/buildFieldSheetHtmlDocument'
+import { buildWellFieldSheetHtmlArgs } from '@/hooks/useWellCompilationData'
 import type { IWell } from '@/interfaces/ocotillo'
 import type { WellBundle } from '@/interfaces/ocotillo/IWellBatchExport'
 
@@ -102,6 +105,71 @@ describe('buildBatchFilename', () => {
 
   it('defaults to today', () => {
     expect(buildBatchFilename()).toMatch(/^FieldSheets_Batch_\d{4}-\d{2}-\d{2}$/)
+  })
+})
+
+describe('safeFilenamePrefix', () => {
+  it('falls back to the dated batch filename for an empty prefix', () => {
+    expect(safeFilenamePrefix('')).toMatch(/^FieldSheets_Batch_\d{4}-\d{2}-\d{2}$/)
+    expect(safeFilenamePrefix('   ')).toMatch(/^FieldSheets_Batch_\d{4}-\d{2}-\d{2}$/)
+  })
+
+  it('keeps a sanitized non-empty prefix', () => {
+    expect(safeFilenamePrefix('Client Run!')).toBe('Client_Run')
+  })
+})
+
+describe('buildBatchFilename date boundaries', () => {
+  const originalTz = process.env.TZ
+
+  afterEach(() => {
+    if (originalTz === undefined) delete process.env.TZ
+    else process.env.TZ = originalTz
+  })
+
+  it('uses the local calendar date when UTC and local dates differ', () => {
+    process.env.TZ = 'America/Denver'
+    const utcEarlyMorning = new Date('2026-12-30T05:00:00Z')
+    expect(buildBatchFilename(utcEarlyMorning)).toBe('FieldSheets_Batch_2026-12-29')
+
+    process.env.TZ = 'UTC'
+    expect(buildBatchFilename(new Date('2026-12-30T05:00:00Z'))).toBe(
+      'FieldSheets_Batch_2026-12-30'
+    )
+  })
+})
+
+describe('batch page composition', () => {
+  const bundle = (): WellBundle => ({
+    well: { id: 42, name: 'AB-0001' } as never,
+    contacts: [],
+    assets: [],
+    observations: [],
+    sensorDeployments: [],
+    sampleMethodsBySampleId: {},
+    sampleContactsBySampleId: {},
+    chartSeries: [],
+  })
+
+  const pageCount = (html: string) =>
+    (html.match(/class="sheet-page"/g) ?? []).length
+
+  it('renders one page per well with the owner page off', () => {
+    const snapshot = buildSnapshotFromBundle(bundle())
+    const html = buildFieldSheetHtmlDocuments([
+      buildWellFieldSheetHtmlArgs(snapshot, { includeOwnerPage: false }),
+    ])
+
+    expect(pageCount(html)).toBe(1)
+  })
+
+  it('renders two pages per well with the owner page on', () => {
+    const snapshot = buildSnapshotFromBundle(bundle())
+    const html = buildFieldSheetHtmlDocuments([
+      buildWellFieldSheetHtmlArgs(snapshot, { includeOwnerPage: true }),
+    ])
+
+    expect(pageCount(html)).toBe(2)
   })
 })
 
