@@ -51,6 +51,8 @@ export const mobileOf = (contact?: IContact): string => {
   return p ? formatPhone(p.phone_number.trim()) : ''
 }
 
+export const cardPhone = (contact?: IContact): string => phoneOf(contact) || mobileOf(contact)
+
 export const emailOf = (contact?: IContact): string => text(contact?.emails?.[0]?.email)
 
 const DATE_ONLY = /^(\d{4})-(\d{2})-(\d{2})$/

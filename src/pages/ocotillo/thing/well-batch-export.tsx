@@ -33,23 +33,38 @@ import {
   WellBundle,
   WellChipState,
 } from '@/interfaces/ocotillo'
-import { FieldCompilationNotesPdf, OcotilloDocument } from '@/components'
-import { pdf } from '@react-pdf/renderer'
-import { buildWellMapsQrDataUrl } from '@/components/pdf/chemistry/wellQrCode'
-import { loadPdfFonts } from '@/components/pdf/fonts'
+import {
+  buildWeaverQrDataUrl,
+  buildWellMapsQrDataUrl,
+} from '@/components/pdf/chemistry/wellQrCode'
+import { renderHtmlToPdf, downloadPdfBytes } from '@/components/pdf/forme/renderer'
+import { buildFieldSheetHtmlDocuments } from '@/components/pdf/fieldCompilation/html/buildFieldSheetHtmlDocument'
+import { inlineFieldSheetPhotos } from '@/components/pdf/fieldCompilation/html/fieldSheetPhotos'
 import { waterLevelReadings } from '@/components/pdf/fieldCompilation/model/buildFieldSheetModel'
 import {
   type DeploymentLike,
   type SensorLike,
   buildBatchFilename,
   buildSensorDeploymentRows,
+  buildSnapshotFromBundle,
   buildWellLookup,
   compactLookupKey,
+  expandPasteLines,
+  formatWellChipLabel,
+  formatWellChipSummary,
+  markBundleFailures,
   normalizeLookupKey,
   parseIds,
   safeFilenamePrefix,
+  selectBundleResults,
+  summarizeWellChips,
 } from '@/utils'
 import { useAccessCapabilities } from '@/hooks'
+import {
+  buildWellCompilationModel,
+  buildWellFieldSheetHtmlArgs,
+} from '@/hooks/useWellCompilationData'
+import { fetchSampleMaps } from './useSampleMaps'
 import { BatchRouteMap } from './components/BatchRouteMap'
 import { ExportDialog } from './components/ExportDialog'
 const TOKEN_RESOLVE_CONCURRENCY = 5
@@ -59,8 +74,17 @@ const BUNDLE_FETCH_CONCURRENCY = 4
 const BUNDLE_RESOURCE_PAGE_SIZE = 100
 const BUNDLE_RESOURCE_MAX_PAGES = 20
 
+type BatchNotification = {
+  type: 'success' | 'error' | 'warning'
+  message: string
+  description?: string
+}
+
 export const WellBatchExport = () => {
   const { open: notify } = useNotification()
+  const notifyBatch = notify as unknown as
+    | ((params: BatchNotification) => void)
+    | undefined
   const { canViewConfidential } = useAccessCapabilities()
   const dataProvider = useDataProvider()
   const ocotilloDataProvider = dataProvider('ocotillo')
@@ -108,7 +132,6 @@ export const WellBatchExport = () => {
           return
         }
 
-        // Avoid render loops by not rewriting unchanged records from autocomplete.
         if (
           existing.name !== well.name ||
           existing.release_status !== well.release_status ||
@@ -256,10 +279,9 @@ export const WellBatchExport = () => {
     [resolvedIds, mapWellsById, bundlesByWellId, wellsById]
   )
 
-  const errorChips = chips.filter((chip) => chip.status === 'error')
-  const unresolvedCount = errorChips.length
-  const unresolvedLabel =
-    unresolvedCount > 0 ? ` and ${unresolvedCount} unresolved` : ''
+  const notFoundChips = chips.filter((chip) => chip.status === 'error')
+  const loadFailedChips = chips.filter((chip) => chip.status === 'load_failed')
+  const chipSummary = summarizeWellChips(chips)
 
   const fetchBundle = useCallback(
     async (wellId: number): Promise<WellBundle> => {
@@ -272,6 +294,10 @@ export const WellBatchExport = () => {
         method: 'get',
       })
       const wellDetails = detailsResult.data
+      const model = buildWellCompilationModel({
+        well: wellDetails.well,
+        fieldEvents: wellDetails.field_events,
+      })
 
       const fetchThingResource = async <T extends BaseRecord>(resource: string) => {
         let page = 1
@@ -304,7 +330,7 @@ export const WellBatchExport = () => {
         return rows
       }
 
-      const [assets, observations] = await Promise.all([
+      const [assetRows, observations, sampleMaps] = await Promise.all([
         fetchThingResource<BaseRecord>('asset').catch((error) => {
           console.warn(`Failed to load assets for well ${wellId}`, error)
           return [] as BaseRecord[]
@@ -315,11 +341,11 @@ export const WellBatchExport = () => {
             return [] as Partial<IObservation>[]
           }
         ),
+        fetchSampleMaps(ocotilloDataProvider, model.rows),
       ])
 
-      // Same water-level filtering + newest-first ordering the model applies
-      // before filling lastRows, so an empty chemistry observation can't push a
-      // fetched row's sample out (BDMS-1634, Copilot review 4951605444).
+      const assets = await inlineFieldSheetPhotos(assetRows)
+
       const sampleIds = Array.from(
         new Set(
           waterLevelReadings(observations)
@@ -360,6 +386,16 @@ export const WellBatchExport = () => {
         sampleResolutions.map(([sampleId, , contact]) => [String(sampleId), contact] as const)
       )
 
+      const qrDataUrl = await buildWeaverQrDataUrl(wellDetails.well.name)
+
+      const staffRow = model.rows.find((row) => row.sample_id != null)
+      const fieldStaffContact =
+        staffRow?.sample_id != null
+          ? (sampleMaps.sampleContactsBySampleId[String(staffRow.sample_id)] ??
+            (staffRow.water_level_staff_contact as IContact | null | undefined) ??
+            undefined)
+          : undefined
+
       return {
         well: wellDetails.well,
         assets,
@@ -371,6 +407,10 @@ export const WellBatchExport = () => {
         ),
         sampleMethodsBySampleId,
         sampleContactsBySampleId,
+        chartSeries: model.chartSeries,
+        yearSpan: model.yearSpan,
+        qrDataUrl,
+        fieldStaffContact,
       }
     },
     [ocotilloDataProvider, canViewConfidential]
@@ -465,30 +505,30 @@ export const WellBatchExport = () => {
   }, [allWells, resolveWellFromToken])
 
   const processPaste = useCallback(async (rawValue = pasteValue) => {
-    const tokens = parseIds(rawValue)
-    if (tokens.length === 0) return
+    const lines = parseIds(rawValue)
+    if (lines.length === 0) return
 
     setIsResolvingIds(true)
     try {
-      const tokenMatches = await mapWithConcurrency(
-        tokens,
-        TOKEN_RESOLVE_CONCURRENCY,
-        async (token) => {
-          const fromCache = resolveWellFromToken(token)
-          const match =
-            fromCache ??
-            (await resolveTokenByApi(token).catch((error): IWell | undefined => {
-              console.warn(`Token resolution failed for "${token}"`, error)
-              return undefined
-            }))
-          return { token, match }
-        }
-      )
+      const resolveCandidate = async (token: string): Promise<IWell | undefined> => {
+        const fromCache = resolveWellFromToken(token)
+        return (
+          fromCache ??
+          (await resolveTokenByApi(token).catch((error): IWell | undefined => {
+            console.warn(`Token resolution failed for "${token}"`, error)
+            return undefined
+          }))
+        )
+      }
 
-      upsertWells(tokenMatches.map((entry) => entry.match).filter(Boolean) as IWell[])
-      const matchedByToken = new Map<string, IWell | undefined>(
-        tokenMatches.map((entry) => [normalizeLookupKey(entry.token), entry.match])
+      const lineResults = await mapWithConcurrency(
+        lines,
+        TOKEN_RESOLVE_CONCURRENCY,
+        (line) => expandPasteLines([line], resolveCandidate)
       )
+      const candidates = lineResults.flat()
+
+      upsertWells(candidates.map((entry) => entry.match).filter(Boolean) as IWell[])
 
       setChips((prev) => {
         const next = [...prev]
@@ -498,12 +538,12 @@ export const WellBatchExport = () => {
             .map((chip) => chip.wellId as number)
         )
 
-        for (const token of tokens) {
-          const normalizedToken = normalizeLookupKey(token)
+        for (const candidate of candidates) {
+          const normalizedToken = normalizeLookupKey(candidate.token)
           const existingIndex = next.findIndex(
             (chip) => normalizeLookupKey(chip.query) === normalizedToken
           )
-          const match = matchedByToken.get(normalizeLookupKey(token))
+          const match = candidate.match
 
           if (existingIndex >= 0) {
             const existingChip = next[existingIndex]
@@ -512,7 +552,7 @@ export const WellBatchExport = () => {
 
             selectedWellIds.add(match.id)
             next[existingIndex] = {
-              query: token,
+              query: candidate.token,
               status: 'resolved',
               wellId: match.id,
             }
@@ -521,7 +561,7 @@ export const WellBatchExport = () => {
 
           if (!match) {
             next.push({
-              query: token,
+              query: candidate.token,
               status: 'error',
             })
             continue
@@ -531,7 +571,7 @@ export const WellBatchExport = () => {
 
           selectedWellIds.add(match.id)
           next.push({
-            query: token,
+            query: candidate.token,
             status: 'resolved',
             wellId: match.id,
           })
@@ -585,106 +625,67 @@ export const WellBatchExport = () => {
     const baseFilename = safeFilenamePrefix(filename)
 
     try {
-      const localBundlesByWellId = { ...bundlesByWellId }
-      const bundleIdsToRefresh = [...resolvedIds]
-
-      if (bundleIdsToRefresh.length > 0) {
-        const results = await mapWithConcurrency(
-          bundleIdsToRefresh,
-          BUNDLE_FETCH_CONCURRENCY,
-          async (id) => {
-            try {
-              return {
-                status: 'fulfilled' as const,
-                id,
-                value: await fetchBundle(id),
-              }
-            } catch (error) {
-              return {
-                status: 'rejected' as const,
-                id,
-                reason: error,
-              }
+      const results = await mapWithConcurrency(
+        resolvedIds,
+        BUNDLE_FETCH_CONCURRENCY,
+        async (id) => {
+          try {
+            return {
+              status: 'fulfilled' as const,
+              id,
+              value: await fetchBundle(id),
+            }
+          } catch (error) {
+            return {
+              status: 'rejected' as const,
+              id,
+              reason: error,
             }
           }
-        )
+        }
+      )
 
-        const loadedBundles: WellBundle[] = []
-        const failedIds: number[] = []
-        results.forEach((result) => {
-          if (result.status === 'fulfilled') {
-            loadedBundles.push(result.value)
-          } else {
-            failedIds.push(result.id)
-          }
+      const { loadedByWellId, failedIds } = selectBundleResults(results)
+
+      if (loadedByWellId.size > 0) {
+        setBundlesByWellId((prev) => {
+          const next = { ...prev }
+          loadedByWellId.forEach((bundle, wellId) => {
+            next[wellId] = bundle
+          })
+          return next
         })
+      }
 
-        if (loadedBundles.length > 0) {
-          loadedBundles.forEach((bundle) => {
-            localBundlesByWellId[bundle.well.id] = bundle
-          })
-          setBundlesByWellId((prev) => {
-            const next = { ...prev }
-            loadedBundles.forEach((bundle) => {
-              next[bundle.well.id] = bundle
-            })
-            return next
-          })
-        }
+      const skippedWellNames = failedIds
+        .map((id) => resolvedNameById.get(id) ?? String(id))
+        .join(', ')
 
-        if (failedIds.length > 0) {
-          // Preserve previously loaded bundle data when refresh fails.
-          failedIds.forEach((id) => {
-            if (localBundlesByWellId[id]) return
-            const cachedBundle = bundlesByWellId[id]
-            if (!cachedBundle) return
-            localBundlesByWellId[id] = cachedBundle
-          })
-
-          failedIds.forEach((id) => {
-            if (localBundlesByWellId[id]) return
-            const fallbackWell = mapWellsById[id] ?? wellsById.get(id)
-            if (!fallbackWell) return
-            localBundlesByWellId[id] = {
-              well: fallbackWell,
-              assets: [],
-              contacts: [],
-              observations: [],
-              sensorDeployments: [],
-              sampleMethodsBySampleId: {},
-              sampleContactsBySampleId: {},
-            }
-          })
-
-          const failedWellNames = failedIds
-            .map((id) => {
-              return resolvedNameById.get(id) ?? String(id)
-            })
-            .join(', ')
-
-          // Don't interrupt successful batch exports with a hard error.
-          // Show a warning only when at least one sheet is still exportable.
-          if (loadedBundles.length > 0) {
-            notify?.({
-              type: 'success',
-              message: 'Some wells were skipped',
-              description: `Skipped ${failedIds.length} well(s): ${failedWellNames}.`,
-            })
-          }
-        }
+      if (failedIds.length > 0) {
+        setChips((prev) => markBundleFailures(prev, failedIds))
       }
 
       const bundlesForExport = resolvedIds
-        .map((id) => localBundlesByWellId[id])
+        .map((id) => loadedByWellId.get(id))
         .filter(Boolean) as WellBundle[]
 
       if (bundlesForExport.length === 0) {
-        notify?.({
+        notifyBatch?.({
           type: 'error',
           message: 'Batch export data load failed',
-          description: 'No wells could be prepared for PDF export.',
+          description: `No wells could be prepared for PDF export (${skippedWellNames} failed).`,
         })
         return
+      }
+
+      if (failedIds.length > 0) {
+        notifyBatch?.({
+          type: 'warning',
+          message: 'Some wells were skipped',
+          description: `Skipped ${failedIds.length} ${
+            failedIds.length === 1 ? 'well' : 'wells'
+          }: ${skippedWellNames}.`,
+        })
       }
 
       const mapsQrDataUrlByWellId = Object.fromEntries(
@@ -696,47 +697,32 @@ export const WellBatchExport = () => {
         )
       ) as Record<number, string | null>
 
-      await loadPdfFonts()
-      const blob = await pdf(
-        <OcotilloDocument
-          title={baseFilename}
-          subject="Batch Well Field Data Report"
-        >
-          {bundlesForExport.map((bundle) => (
-            <FieldCompilationNotesPdf
-              key={bundle.well.id}
-              well={bundle.well}
-              contacts={bundle.contacts}
-              assets={bundle.assets}
-              observations={bundle.observations}
-              sensorDeployments={bundle.sensorDeployments}
-              sampleMethodsBySampleId={bundle.sampleMethodsBySampleId}
-              sampleContactsBySampleId={bundle.sampleContactsBySampleId}
-              mapsQrDataUrl={mapsQrDataUrlByWellId[bundle.well.id] ?? null}
-              standalone={false}
-              includeOwnerPage={includeOwnerPage}
-              includeConfidentialContacts={canViewConfidential}
-            />
-          ))}
-        </OcotilloDocument>
-      ).toBlob()
+      const html = buildFieldSheetHtmlDocuments(
+        bundlesForExport.map((bundle) => {
+          const snapshot = buildSnapshotFromBundle(bundle)
+          snapshot.mapsQrDataUrl = mapsQrDataUrlByWellId[bundle.well.id] ?? null
+          return buildWellFieldSheetHtmlArgs(snapshot, {
+            includeOwnerPage,
+            includeConfidentialContacts: canViewConfidential,
+            title: baseFilename,
+          })
+        })
+      )
+      const { pdf } = await renderHtmlToPdf(html)
 
-      const url = URL.createObjectURL(blob)
-      const link = document.createElement('a')
-      link.href = url
-      link.download = `${baseFilename}.pdf`
-      link.click()
-      URL.revokeObjectURL(url)
+      downloadPdfBytes(pdf, `${baseFilename}.pdf`)
       setProgress(100)
 
-      notify?.({
+      notifyBatch?.({
         type: 'success',
         message: 'Batch export complete',
-        description: `Generated 1 PDF file with ${bundlesForExport.length} field sheets.`,
+        description: `Generated 1 PDF file with ${bundlesForExport.length} ${
+          bundlesForExport.length === 1 ? 'field sheet' : 'field sheets'
+        }.`,
       })
       setExportOpen(false)
     } catch {
-      notify?.({
+      notifyBatch?.({
         type: 'error',
         message: 'Batch PDF generation failed',
       })
@@ -896,19 +882,30 @@ export const WellBatchExport = () => {
               </Typography>
               {chips.length > 0 && (
                 <Typography variant="caption" color="text.secondary" sx={{ ml: 0.5 }}>
-                  {resolvedIds.length} resolved{unresolvedLabel}
+                  {formatWellChipSummary(chipSummary)}
                 </Typography>
               )}
             </Box>
 
-            {errorChips.length > 0 && (
+            {notFoundChips.length > 0 && (
               <Alert
                 severity="error"
                 variant="outlined"
                 sx={{ mx: 2, mt: 2, fontSize: '0.8rem', borderRadius: 1 }}
               >
-                {errorChips.length} name{errorChips.length > 1 ? 's' : ''} not
-                found: <strong>{errorChips.map((chip) => chip.query).join(', ')}</strong>
+                {notFoundChips.length} name{notFoundChips.length > 1 ? 's' : ''} not
+                found: <strong>{notFoundChips.map((chip) => chip.query).join(', ')}</strong>
+              </Alert>
+            )}
+
+            {loadFailedChips.length > 0 && (
+              <Alert
+                severity="error"
+                variant="outlined"
+                sx={{ mx: 2, mt: 2, fontSize: '0.8rem', borderRadius: 1 }}
+              >
+                {loadFailedChips.length} well{loadFailedChips.length > 1 ? 's' : ''} could
+                not be loaded: <strong>{loadFailedChips.map((chip) => chip.query).join(', ')}</strong>
               </Alert>
             )}
 
@@ -928,19 +925,34 @@ export const WellBatchExport = () => {
                   {chips.map((chip) => (
                     <Chip
                       key={chip.query}
-                      label={
-                        chip.status === 'resolved'
-                          ? (wellsById.get(chip.wellId as number)?.name ?? chip.query)
-                          : `${chip.query} · not found`
-                      }
+                      label={formatWellChipLabel(
+                        chip,
+                        chip.wellId !== undefined
+                          ? wellsById.get(chip.wellId)?.name
+                          : undefined
+                      )}
                       onDelete={() => removeChip(chip.query)}
                       size="small"
                       sx={{
-                        bgcolor: chip.status === 'error' ? '#fdf2f2' : '#eaf0f6',
+                        bgcolor:
+                          chip.status === 'error'
+                            ? '#fdf2f2'
+                            : chip.status === 'load_failed'
+                              ? '#fff7e6'
+                              : '#eaf0f6',
                         border: `1px solid ${
-                          chip.status === 'error' ? '#f1a9a0' : '#aec6e0'
+                          chip.status === 'error'
+                            ? '#f1a9a0'
+                            : chip.status === 'load_failed'
+                              ? '#e6b566'
+                              : '#aec6e0'
                         }`,
-                        color: chip.status === 'error' ? 'error.main' : 'primary.main',
+                        color:
+                          chip.status === 'error'
+                            ? 'error.main'
+                            : chip.status === 'load_failed'
+                              ? 'warning.main'
+                              : 'primary.main',
                       }}
                     />
                   ))}

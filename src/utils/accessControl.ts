@@ -6,17 +6,6 @@ import type {
 } from '@/interfaces/ocotillo/IContact'
 
 export type AmpRole = 'AMP.Viewer' | 'AMP.Editor' | 'AMP.Admin'
-/**
- * Opt-in flag group for features that are still being reviewed. It is not a
- * rung on the AMP.Viewer → AMP.Editor → AMP.Admin ladder: holding it grants
- * nothing else, and holding AMP.Admin does not imply it. A user has to be put
- * in the group deliberately.
- *
- * Spelled exactly as Authentik spells it, because groups arrive as strings in
- * the token's `groups` claim and are matched literally -- `AMP.staging` looks
- * right and never matches anything. The API spells it the same way, in
- * core/dependencies.py.
- */
 export type AmpStagingRole = 'AMP.Staging'
 export type GeothermalRole =
   | 'Geothermal.Viewer'
@@ -24,14 +13,6 @@ export type GeothermalRole =
   | 'Geothermal.Admin'
 export type PortalRole = AmpRole | AmpStagingRole | GeothermalRole
 
-/**
- * Groups that grant a capability without being a portal role.
- *
- * These are deliberately outside `PortalRole`: they carry no viewer/editor/admin
- * hierarchy, they never win the primary role, and they do not belong in the
- * settings page's portal grouping. `OGC.Internal` marks staff allowed to hold
- * personal API keys against the internal OGC services.
- */
 export type CapabilityGroup = 'OGC.Internal'
 
 export const OGC_INTERNAL_GROUP: CapabilityGroup = 'OGC.Internal'
@@ -48,10 +29,6 @@ const roleOrder: PortalRole[] = [
   'Geothermal.Admin',
 ]
 
-/**
- * Roles that carry no hierarchy — they pass through normalization as-is
- * instead of being expanded from a domain ladder.
- */
 const standaloneRoles: PortalRole[] = ['AMP.Staging']
 
 export const wipResources = new Set([
@@ -122,20 +99,13 @@ const resourcePolicies: Record<string, ResourcePolicy> = {
     delete: adminRoles,
     manage: adminRoles,
   },
-  // Editors correct and publish hydrographs. Deleting stored transducer
-  // observations is irreversible, so it stays a tier above page access.
   'ocotillo.hydrograph-correction': {
     list: editorRoles,
     show: editorRoles,
     delete: adminRoles,
   },
-  // Editors produce the owner-facing field sheet, as they do the chemistry
-  // report beside it on the well page.
-  'ocotillo.thing-well-pdf-preview': { list: editorRoles, show: editorRoles },
+  'ocotillo.thing-well-pdf-preview': { list: viewerRoles, show: viewerRoles },
   'ocotillo.thing-well-batch-export': { list: viewerRoles, show: viewerRoles },
-  // Editors may change description and release status; renaming is admin-only
-  // and is enforced per-field in the project edit panel. Creating a project
-  // sets its name, so it follows the rename rule.
   'ocotillo.projects': {
     list: viewerRoles,
     show: viewerRoles,
@@ -159,8 +129,6 @@ const resourcePolicies: Record<string, ResourcePolicy> = {
     delete: adminRoles,
     manage: adminRoles,
   },
-  // Editors run owner-facing reports, the same tier that corrects the
-  // hydrographs the report prints water levels from.
   'ocotillo.chemistry-report': { list: editorRoles, show: editorRoles },
   geothermal: { list: geothermalViewerRoles, show: geothermalViewerRoles },
   'water.locations': {
@@ -239,10 +207,6 @@ export const normalizeAccessControlGroups = (
   return roleOrder.filter((role) => expandedRoles.has(role))
 }
 
-/**
- * Capability groups the account actually holds. Unlike portal roles these are
- * matched exactly — nothing expands into anything else.
- */
 export const normalizeCapabilityGroups = (
   groups: string[] | null | undefined
 ): CapabilityGroup[] => {
@@ -250,10 +214,6 @@ export const normalizeCapabilityGroups = (
   return capabilityGroupOrder.filter((group) => held.has(group))
 }
 
-/**
- * Everything the app understands from an id token's groups claim: portal roles
- * first, then capability groups. Anything unrecognised is still dropped.
- */
 export const normalizeAuthGroups = (
   groups: string[] | null | undefined
 ): string[] => [
@@ -264,8 +224,6 @@ export const normalizeAuthGroups = (
 export const getPrimaryRole = (
   groups: string[] | null | undefined
 ): PortalRole | null => {
-  // Standalone flag groups are not a rank, so they never become the label a
-  // user is shown as holding.
   const normalized = normalizeAccessControlGroups(groups).filter(
     (role) => !standaloneRoles.includes(role)
   )
@@ -310,7 +268,6 @@ export const getAccessCapabilities = (groups: string[] | null | undefined) => {
     canViewLexicon: canEditAmp,
     canManageApiKeys: capabilityGroups.includes(OGC_INTERNAL_GROUP),
     canViewOgcInternal: capabilityGroups.includes(OGC_INTERNAL_GROUP),
-    // Change canManageAmp → canEditAmp here when editors should get well editing access.
     canEditWell: canManageAmp,
   }
 }

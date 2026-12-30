@@ -20,9 +20,8 @@ export const HydrographPngExporter = ({
 }: {
   datasource: IHydrographDatasource[]
   options?: IHydrographOptions
-  refreshKey?: string | number // bump to force re-render/export
+  refreshKey?: string | number
   visitYear?: number
-  /** Opt in to the fixed-size print chart + settle-once export used by PDFs. */
   printMode?: boolean
   onPngReady: (pngDataUrl: string) => void
   onError?: (message: string) => void
@@ -65,9 +64,6 @@ export const HydrographPngExporter = ({
     [handleFinished]
   )
 
-  // Legacy interactive callers (e.g. the single-well preview) re-export when
-  // the chart inputs change. PDF callers remount by key instead and settle
-  // once through the print-mode path above.
   useEffect(() => {
     if (printMode || !datasource.length) return
     const timer = setTimeout(() => {
@@ -94,7 +90,6 @@ export const HydrographPngExporter = ({
   )
 
   return (
-    // Off-screen render (still in DOM so canvas works)
     <Box
       sx={{
         position: 'absolute',

@@ -21,6 +21,18 @@ const harness = vi.hoisted(() => ({
   searchOptions: [] as unknown[],
   provider: null as any,
   pdfElements: [] as any[],
+  renderedHtml: [] as string[],
+}))
+
+
+
+vi.mock('@/components/pdf/forme/renderer', () => ({
+  renderHtmlToPdf: async (html: string) => {
+    harness.renderedHtml.push(html)
+    return { pdf: new Uint8Array([37, 80, 68, 70]), warnings: [] }
+  },
+  downloadPdfBytes: (_pdf: Uint8Array, filename: string) => filename,
+  pdfBytesToBlob: () => new Blob(['x'], { type: 'application/pdf' }),
 }))
 
 vi.mock('@refinedev/core', async () => {
@@ -52,6 +64,7 @@ vi.mock('@/components/AppBreadcrumb', () => ({
 
 vi.mock('@/components/pdf/chemistry/wellQrCode', () => ({
   buildWellMapsQrDataUrl: async () => 'data:image/png;base64,QRMOCK',
+  buildWeaverQrDataUrl: async () => null,
 }))
 
 // The page hands the compiled element tree to `pdf(...)`; @react-pdf/renderer
@@ -150,6 +163,7 @@ const capturedSheetProps = () => {
 describe('WellBatchExport hydrograph bypass (Copilot 4951606064)', () => {
   beforeEach(() => {
     harness.open.mockClear()
+    harness.renderedHtml.length = 0
     harness.pdfElements.length = 0
     harness.searchOptions.length = 0
     harness.searchOptions.push(makeWell(1, 'WL-1'))
@@ -171,19 +185,9 @@ describe('WellBatchExport hydrograph bypass (Copilot 4951606064)', () => {
     render(createElement(WellBatchExport))
     await runBatchExport()
 
-    const doc = harness.pdfElements[0] as any
-    // Batch document contract unchanged (title + subject).
-    expect(doc.props.title).toBeTruthy()
-    expect(doc.props.subject).toBe('Batch Well Field Data Report')
-
-    // The field sheet still receives its bundle data unchanged.
-    const sheet = capturedSheetProps()
-    expect(sheet.includeOwnerPage).toBe(true)
-    expect(sheet.observations).toHaveLength(2)
-    expect(sheet.well).toMatchObject({ id: 1, name: 'WL-1' })
-    // Compatibility prop: FieldCompilationNotesPdf still accepts it, but the
-    // batch call site no longer computes or passes a hydrograph image.
-    expect('hydrographImage' in sheet).toBe(false)
+    const html = harness.renderedHtml[0]
+    expect(html).toContain('WL-1')
+    expect(html).toContain('Hydrograph unavailable')
 
     // The 8s poll (window.setTimeout(poll, 100)) never runs.
     expect(pollingRan()).toBe(false)
@@ -217,7 +221,7 @@ describe('WellBatchExport hydrograph bypass (Copilot 4951606064)', () => {
         expect.objectContaining({ message: 'Batch export complete' })
       )
     )
-    expect(capturedSheetProps().includeOwnerPage).toBe(false)
+    expect(harness.renderedHtml[0]).not.toContain("Today's Measurement")
   })
 
   it('exports without hydrograph prep when observations are empty', async () => {
@@ -226,9 +230,8 @@ describe('WellBatchExport hydrograph bypass (Copilot 4951606064)', () => {
     render(createElement(WellBatchExport))
     await runBatchExport()
 
-    const sheet = capturedSheetProps()
-    expect(sheet.observations).toEqual([])
-    expect('hydrographImage' in sheet).toBe(false)
+    const html = harness.renderedHtml[0]
+    expect(html).toContain('Hydrograph unavailable')
     expect(pollingRan()).toBe(false)
   })
 
@@ -241,9 +244,9 @@ describe('WellBatchExport hydrograph bypass (Copilot 4951606064)', () => {
     render(createElement(WellBatchExport))
     await runBatchExport()
 
-    const sheet = capturedSheetProps()
-    expect(sheet.observations).toHaveLength(2)
-    expect('hydrographImage' in sheet).toBe(false)
+    const html = harness.renderedHtml[0]
+    expect(html).toContain('WL-1')
+    expect(html).toContain('Hydrograph unavailable')
     expect(pollingRan()).toBe(false)
   })
 })

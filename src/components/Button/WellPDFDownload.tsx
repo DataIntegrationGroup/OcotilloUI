@@ -1,82 +1,86 @@
-import { useState } from 'react'
-import { BaseRecord, useNotification } from '@refinedev/core'
-import { IContact, IObservation, ISample, IWell } from '@/interfaces/ocotillo'
-import { WellPDF } from '@/components'
-import { buildPdfFilename, SensorDeploymentRow } from '@/utils'
-import { pdf } from '@react-pdf/renderer'
+import { useNotification } from '@refinedev/core'
 import { DownloadIcon } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { buildFieldSheetHtmlDocument } from '@/components/pdf/fieldCompilation/html/buildFieldSheetHtmlDocument'
+import {
+  downloadPdfBytes,
+  renderHtmlToPdf,
+} from '@/components/pdf/forme/renderer'
 import { Button } from '@/components/ui/button'
-import { IPdfOptions } from '@/interfaces'
-import { PDF_SINGLE_PAGE_OPTION } from '@/config'
 import { useAccessCapabilities } from '@/hooks'
+import type { WellCompilationSnapshot } from '@/hooks/useWellCompilationData'
+import { buildWellFieldSheetHtmlArgs } from '@/hooks/useWellCompilationData'
+import { buildPdfFilename } from '@/utils'
+
+const DOWNLOAD_COOLDOWN_MS = 500
 
 export const WellPDFDownloadButton = ({
-  well,
-  isLoading,
-  observations,
-  assets,
-  contacts,
-  sample,
-  sensorDeployments = [],
-  options,
-  hydrographImage,
+  snapshot,
+  includeOwnerPage = true,
+  disabled = false,
 }: {
-  well: IWell
-  isLoading: boolean
-  observations: readonly Partial<Omit<IObservation, 'created_at'>>[]
-  assets: BaseRecord[]
-  contacts: IContact[]
-  sample?: Partial<ISample>
-  sensorDeployments?: SensorDeploymentRow[]
-  options?: IPdfOptions
-  hydrographImage?: string | null
+  snapshot: WellCompilationSnapshot
+  includeOwnerPage?: boolean
+  disabled?: boolean
 }) => {
   const { open: notify } = useNotification()
   const {
     isLoading: isPermissionsLoading,
-    canEditAmp,
+    canViewAmp,
     canViewConfidential,
   } = useAccessCapabilities()
-
   const [isGenerating, setIsGenerating] = useState(false)
+  const downloadInFlight = useRef(false)
+  const cooldownTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const cooldownOption = useRef<string | null>(null)
+  const optionsKey = String(includeOwnerPage)
 
-  const id = well?.id
+  useEffect(
+    () => () => {
+      if (cooldownTimer.current) clearTimeout(cooldownTimer.current)
+    },
+    []
+  )
 
-  const disabled =
-    isLoading || isPermissionsLoading || !canEditAmp || isGenerating
+  useEffect(() => {
+    if (!cooldownTimer.current || cooldownOption.current === optionsKey) return
+    clearTimeout(cooldownTimer.current)
+    cooldownTimer.current = null
+    cooldownOption.current = null
+    downloadInFlight.current = false
+    setIsGenerating(false)
+  }, [optionsKey])
 
-  const handleDownload = async (opts: IPdfOptions) => {
-    if (!id) return
+  const well = snapshot.well
+  const buttonDisabled =
+    disabled ||
+    snapshot.isLoading ||
+    isPermissionsLoading ||
+    !canViewAmp ||
+    isGenerating ||
+    !well?.id
+
+  const handleDownload = async () => {
+    if (!well?.id || downloadInFlight.current) return
+    downloadInFlight.current = true
 
     try {
       setIsGenerating(true)
       const filename = buildPdfFilename(well)
-
-      const blob = await pdf(
-        <WellPDF
-          well={well}
-          sample={sample}
-          assets={assets}
-          contacts={contacts}
-          observations={observations}
-          sensorDeployments={sensorDeployments}
-          includeConfidentialContacts={canViewConfidential}
-          options={opts}
-          hydrographImage={hydrographImage}
-        />
-      ).toBlob()
-
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = filename.endsWith('.pdf') ? filename : `${filename}.pdf`
-      a.click()
-      URL.revokeObjectURL(url)
+      const html = buildFieldSheetHtmlDocument(
+        buildWellFieldSheetHtmlArgs(snapshot, {
+          includeOwnerPage,
+          includeConfidentialContacts: canViewConfidential,
+          title: filename,
+        })
+      )
+      const { pdf } = await renderHtmlToPdf(html)
+      const name = downloadPdfBytes(pdf, filename)
 
       notify?.({
         message: 'PDF generated successfully',
         type: 'success',
-        description: a.download,
+        description: name,
       })
     } catch (error) {
       console.error(error)
@@ -85,7 +89,14 @@ export const WellPDFDownloadButton = ({
         type: 'error',
       })
     } finally {
-      setIsGenerating(false)
+      if (cooldownTimer.current) clearTimeout(cooldownTimer.current)
+      cooldownOption.current = optionsKey
+      cooldownTimer.current = setTimeout(() => {
+        cooldownTimer.current = null
+        cooldownOption.current = null
+        downloadInFlight.current = false
+        setIsGenerating(false)
+      }, DOWNLOAD_COOLDOWN_MS)
     }
   }
 
@@ -93,8 +104,8 @@ export const WellPDFDownloadButton = ({
     <Button
       variant="outline"
       size="sm"
-      disabled={disabled}
-      onClick={() => handleDownload(options ?? PDF_SINGLE_PAGE_OPTION)}
+      disabled={buttonDisabled}
+      onClick={handleDownload}
     >
       <DownloadIcon />
       {isGenerating ? 'Generating…' : 'Download PDF'}

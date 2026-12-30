@@ -1,14 +1,18 @@
-import { pdf } from '@react-pdf/renderer'
-import { BaseRecord, useGo, useNotification } from '@refinedev/core'
+import { useGo, useNotification } from '@refinedev/core'
 import { DownloadIcon, EyeIcon } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useParams } from 'react-router'
-import { WellPDF } from '@/components'
 import {
   CHEMISTRY_REPORT_DEFAULT_SECTIONS,
   downloadWaterMonitoringReport,
 } from '@/components/pdf/chemistry'
+import { buildFieldSheetHtmlDocument } from '@/components/pdf/fieldCompilation/html/buildFieldSheetHtmlDocument'
+import {
+  downloadPdfBytes,
+  renderHtmlToPdf,
+} from '@/components/pdf/forme/renderer'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import {
   Select,
   SelectContent,
@@ -21,45 +25,28 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@/components/ui/tooltip'
-import { PDF_SINGLE_PAGE_OPTION } from '@/config'
 import { useAccessCapabilities, useWellWaterMonitoringReport } from '@/hooks'
-import { IPdfOptions } from '@/interfaces'
-import { IContact, IObservation, ISample, IWell } from '@/interfaces/ocotillo'
-import { buildPdfFilename, SensorDeploymentRow } from '@/utils'
+import type { WellCompilationSnapshot } from '@/hooks/useWellCompilationData'
+import { buildWellFieldSheetHtmlArgs } from '@/hooks/useWellCompilationData'
+import type { IWell } from '@/interfaces/ocotillo'
+import { buildPdfFilename } from '@/utils'
 
-/** The kinds of PDF the well details page can produce. */
 export type WellReportType = 'field-sheet' | 'chemistry-report'
+
+const DOWNLOAD_COOLDOWN_MS = 500
 
 const REPORT_TYPE_LABELS: Record<WellReportType, string> = {
   'field-sheet': 'Field sheet',
   'chemistry-report': 'Water Monitoring Report',
 }
 
-type WellPDFActionsButtonProps = {
-  isPreviewLoading: boolean
-  isDownloadLoading: boolean
-  well: IWell
-  observations: readonly Partial<Omit<IObservation, 'created_at'>>[]
-  assets: BaseRecord[]
-  contacts: IContact[]
-  sample?: Partial<ISample>
-  sensorDeployments?: SensorDeploymentRow[]
-  options?: IPdfOptions
-  hydrographImage?: string | null
-}
-
 export const WellPDFActionsButton = ({
-  isPreviewLoading,
-  isDownloadLoading,
-  well,
-  observations,
-  assets,
-  contacts,
-  sample,
-  sensorDeployments = [],
-  options,
-  hydrographImage,
-}: WellPDFActionsButtonProps) => {
+  snapshot,
+  onPdfActionsOpen,
+}: {
+  snapshot: WellCompilationSnapshot
+  onPdfActionsOpen?: () => void
+}) => {
   const go = useGo()
   const { id } = useParams()
   const { open: notify } = useNotification()
@@ -67,17 +54,43 @@ export const WellPDFActionsButton = ({
     isLoading: isPermissionsLoading,
     canViewConfidential,
     canEditAmp,
+    canViewAmp,
   } = useAccessCapabilities()
 
   const [selectedReportType, setSelectedReportType] =
     useState<WellReportType>('field-sheet')
+  const [includeOwnerPage, setIncludeOwnerPage] = useState(true)
   const [isGenerating, setIsGenerating] = useState(false)
+  const [isReportOpened, setIsReportOpened] = useState(false)
+  const downloadInFlight = useRef(false)
+  const cooldownTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const cooldownOption = useRef<string | null>(null)
+  const optionsKey = `${includeOwnerPage}|${selectedReportType}`
 
-  // Each report carries its own gate, matching its route's access policy
-  // (`ocotillo.thing-well-pdf-preview`, `ocotillo.chemistry-report`). Both are
-  // an editor's today. The actions below check the selected report's flag, so
-  // changing one gate here moves the menu and the buttons together.
-  const canProduceFieldSheet = canEditAmp
+  useEffect(
+    () => () => {
+      if (cooldownTimer.current) clearTimeout(cooldownTimer.current)
+    },
+    []
+  )
+
+  useEffect(() => {
+    if (!cooldownTimer.current || cooldownOption.current === optionsKey) return
+    clearTimeout(cooldownTimer.current)
+    cooldownTimer.current = null
+    cooldownOption.current = null
+    downloadInFlight.current = false
+    setIsGenerating(false)
+  }, [optionsKey])
+
+  const markPdfActionsOpened = () => {
+    setIsReportOpened(true)
+    onPdfActionsOpen?.()
+  }
+
+  const well = snapshot.well
+  const contacts = snapshot.contacts
+  const canProduceFieldSheet = canViewAmp
   const canProduceChemistryReport = canEditAmp
 
   const {
@@ -90,18 +103,11 @@ export const WellPDFActionsButton = ({
     fetchContinuous,
   } = useWellWaterMonitoringReport({
     thingId: id,
-    // Only worth asking once the report is on offer at all.
-    enabled: canProduceChemistryReport,
+    enabled: canProduceChemistryReport && isReportOpened,
   })
 
-  // A well with nothing on file has no report to give, so the option is shown
-  // greyed out rather than handing back an empty PDF. It stays selectable while
-  // the lookup is in flight, since the actions already wait on the year.
   const isChemistryUnavailable = !isChemistryLoading && !hasChemistry
 
-  // Covers the gap where the option was picked before the lookup came back
-  // empty: the selection falls back instead of acting on a report that is no
-  // longer on offer.
   const reportType: WellReportType =
     selectedReportType === 'chemistry-report' &&
     (!canProduceChemistryReport || isChemistryUnavailable)
@@ -114,27 +120,27 @@ export const WellPDFActionsButton = ({
     ? canProduceChemistryReport
     : canProduceFieldSheet
 
-  // Waiting on the year is the one thing that has to hold the actions back,
-  // since acting early would report on the wrong one.
   const isChemistryYearPending = isChemistry && isChemistryLoading
 
+  const isSheetLoading = snapshot.isLoading
+
   const previewDisabled =
-    isPreviewLoading ||
+    isSheetLoading ||
     isPermissionsLoading ||
     !canProduceSelectedReport ||
-    isChemistryYearPending
+    isChemistryYearPending ||
+    !well?.id
 
   const downloadDisabled =
-    isDownloadLoading ||
+    isSheetLoading ||
     isPermissionsLoading ||
     !canProduceSelectedReport ||
     isGenerating ||
-    isChemistryYearPending
+    isChemistryYearPending ||
+    !well?.id
 
   const handlePreview = () => {
     if (isChemistry) {
-      // The chemistry exporter already renders a full preview; hand it the
-      // well and year so it opens on this report rather than an empty picker.
       go({
         to: '/ocotillo/chemistry-report',
         query: { thing_id: id, year: reportYear },
@@ -143,79 +149,64 @@ export const WellPDFActionsButton = ({
       return
     }
 
-    go({ to: `/ocotillo/well/pdf-preview/${id}`, type: 'push' })
+    go({
+      to: `/ocotillo/well/pdf-preview/${id}`,
+      query: { owner: includeOwnerPage ? undefined : 'off' },
+      type: 'push',
+    })
   }
 
-  const handleDownloadFieldSheet = async (opts: IPdfOptions) => {
-    const filename = buildPdfFilename(well)
-
-    const blob = await pdf(
-      <WellPDF
-        well={well}
-        sample={sample}
-        assets={assets}
-        contacts={contacts}
-        observations={observations}
-        sensorDeployments={sensorDeployments}
-        includeConfidentialContacts={canViewConfidential}
-        options={opts}
-        hydrographImage={hydrographImage}
-      />
-    ).toBlob()
-
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = filename.endsWith('.pdf') ? filename : `${filename}.pdf`
-    a.click()
-    URL.revokeObjectURL(url)
-
-    return a.download
+  const handleDownloadFieldSheet = async (loadedWell: IWell) => {
+    const filename = buildPdfFilename(loadedWell)
+    const html = buildFieldSheetHtmlDocument(
+      buildWellFieldSheetHtmlArgs(snapshot, {
+        includeOwnerPage,
+        includeConfidentialContacts: canViewConfidential,
+        title: filename,
+      })
+    )
+    const { pdf: pdfBytes } = await renderHtmlToPdf(html)
+    return downloadPdfBytes(pdfBytes, filename)
   }
 
-  const handleDownloadChemistryReport = async (year: number) => {
+  const handleDownloadChemistryReport = async (loadedWell: IWell) => {
     const elevationFt = (
-      well?.current_location?.properties as
+      loadedWell.current_location?.properties as
         | { elevation?: number | null }
         | undefined
     )?.elevation
 
-    // Not named `observations`: the component already takes a prop by that
-    // name, holding the field sheet's observations rather than chemistry.
-    // The well page generates with the report's default sections, so a
-    // section switched off there is not worth its requests. The exporter,
-    // where any of them can be switched back on, fetches its own.
     const [chemistry, standards, waterLevels, continuous] = await Promise.all([
-      // The whole chemistry record; the year scopes the water levels only.
       fetchObservations(),
       fetchStandards(),
       CHEMISTRY_REPORT_DEFAULT_SECTIONS.waterLevels
-        ? fetchWaterLevels(year, { elevationFt })
+        ? fetchWaterLevels(reportYear, { elevationFt })
         : [],
       CHEMISTRY_REPORT_DEFAULT_SECTIONS.continuousMonitoring
-        ? fetchContinuous(year)
+        ? fetchContinuous(reportYear)
         : null,
     ])
 
     return downloadWaterMonitoringReport({
-      well,
+      well: loadedWell,
       contacts,
       observations: chemistry,
       standards,
       waterLevels,
       continuous,
-      year,
+      year: reportYear,
     })
   }
 
-  const handleDownload = async (opts: IPdfOptions) => {
-    if (!well?.id) return
+  const handleDownload = async () => {
+    if (!well?.id || downloadInFlight.current) return
+    downloadInFlight.current = true
 
     try {
       setIsGenerating(true)
       const filename = isChemistry
-        ? await handleDownloadChemistryReport(reportYear)
-        : await handleDownloadFieldSheet(opts)
+        ? await handleDownloadChemistryReport(well)
+        : await handleDownloadFieldSheet(well)
 
       notify?.({
         message: isChemistry
@@ -233,19 +224,29 @@ export const WellPDFActionsButton = ({
         type: 'error',
       })
     } finally {
-      setIsGenerating(false)
+      if (cooldownTimer.current) clearTimeout(cooldownTimer.current)
+      cooldownOption.current = optionsKey
+      cooldownTimer.current = setTimeout(() => {
+        cooldownTimer.current = null
+        cooldownOption.current = null
+        downloadInFlight.current = false
+        setIsGenerating(false)
+      }, DOWNLOAD_COOLDOWN_MS)
     }
   }
 
   const downloadTooltip = isGenerating
     ? 'Generating…'
     : isChemistry
-      ? // The chemistry is the whole record; the year is the water levels'.
-        `Download water monitoring report, with ${reportYear} water levels`
+      ? `Download water monitoring report, with ${reportYear} water levels`
       : 'Download field sheet'
 
   return (
-    <div className="inline-flex items-stretch rounded-lg border border-border bg-background overflow-hidden shadow-xs">
+    <div
+      className="inline-flex items-center rounded-md border bg-background shadow-sm"
+      onPointerDownCapture={markPdfActionsOpened}
+      onFocusCapture={markPdfActionsOpened}
+    >
       <Select
         value={reportType}
         onValueChange={(value) =>
@@ -276,6 +277,22 @@ export const WellPDFActionsButton = ({
         </SelectContent>
       </Select>
       <div className="w-px self-stretch bg-border shrink-0" />
+      {!isChemistry ? (
+        <>
+          <label className="flex items-center gap-1.5 px-2.5 text-[0.8rem] cursor-pointer select-none">
+            <Checkbox
+              id="include-owner-sheet"
+              checked={includeOwnerPage}
+              onCheckedChange={(checked) =>
+                setIncludeOwnerPage(Boolean(checked))
+              }
+              aria-label="Include owner sheet"
+            />
+            Include owner sheet
+          </label>
+          <div className="w-px self-stretch bg-border shrink-0" />
+        </>
+      ) : null}
       <Button
         variant="ghost"
         size="sm"
@@ -289,15 +306,13 @@ export const WellPDFActionsButton = ({
       <div className="w-px self-stretch bg-border shrink-0" />
       <Tooltip>
         <TooltipTrigger asChild>
-          {/* Wrapped so the tooltip still explains the button while it is
-              disabled — a disabled button emits no pointer events. */}
           <span className="inline-flex">
             <Button
               variant="ghost"
               size="sm"
               className="rounded-none border-0 px-2.5 shadow-none"
               disabled={downloadDisabled}
-              onClick={() => handleDownload(options ?? PDF_SINGLE_PAGE_OPTION)}
+              onClick={handleDownload}
               aria-label={
                 isGenerating
                   ? 'Generating PDF'

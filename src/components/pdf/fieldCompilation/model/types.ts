@@ -13,6 +13,7 @@ export type AssetLike = {
   label?: string | null
   signed_url?: string | null
   mime_type?: string | null
+  data_url?: string | null
 }
 export type Row = Record<string, string>
 

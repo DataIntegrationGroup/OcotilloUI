@@ -6,6 +6,8 @@ Renders the same Field Compilation Notes model as the shipping `FieldSheetDocume
 tagged PDF/UA-1 document at 100% tagging. Pure addition on top of BDMS-1635 J1–J4: no production
 component imports the twin (BDMS-1636 owns the shipped wiring), and nothing in `src/` changes.
 
+The two `scripts/reference/*.reference.ts` files are frozen reference-only copies of the pre-Forme Chrome twin; the single editable production HTML twin is `src/components/pdf/fieldCompilation/html/`.
+
 Ported from reference branch `field-compilation-notes` @ `cc6d7014`/`08e78183`, adapted to the
 current base: current model fields (`fieldStaffContact`, `yearSpan`), Footer A (no phone/staff
 email/address; conditional `Measured by <name>` only), page-1 Measurement Notes ruled field, and
@@ -16,8 +18,8 @@ the BDMS-1635 page policy defaults.
 | File | Role |
 | --- | --- |
 | `scripts/render-fcn-html.ts` | Render harness (fixture mode). Builds the model per fixture/batch sheet with the app's own `buildFieldSheetModel`, emits semantic HTML per the semantics contract (h1/h2, p+strong, real tables with caption/thead/th/tbody/td, `<img role="img" aria-label>` for photos/hydrograph/QR/logo, decorative rules as `aria-hidden`), prints via headless Chrome, post-passes, and gates every output on page count (`pagesFor` from `FieldSheetDocument`), ada-pdf-check PDF/UA-1 PASS @ 100.0% tagging, and pdftotext sanity (non-empty + sheet title). Writes `<out>/manifest.json`. |
-| `scripts/fcn-html-output.ts` | Semantic-HTML output builders; layout mirrors `styles/sheet.ts` + `styles/owner.ts` in points (page 1 text matches `FieldSheetPage1`; page 2 matches current `OwnerPage` + Footer A). One `.sheet-page` div per page at 612×792 pt, `@page{size:letter;margin:0}`. |
-| `scripts/fcn-hydrograph.ts` | Pure-TS port of the page-2 hydrograph chart (J2's `buildHydrographDatasource` + `buildFieldSheetHydrographOptions`, print-mode axis logic from `Hydrograph.tsx`), rendered via ECharts SSR (`renderToSVGString`) at 1110×456 px = the mockup's 555×228 pt chart box @2x, embedded as an accessible figure image. No network/clock/random: fixture runs pin `visitYear` to the fixture `printedAt` year. |
+| `scripts/reference/fcn-html-output.reference.ts` | Semantic-HTML output builders; layout mirrors `styles/sheet.ts` + `styles/owner.ts` in points (page 1 text matches `FieldSheetPage1`; page 2 matches current `OwnerPage` + Footer A). One `.sheet-page` div per page at 612×792 pt, `@page{size:letter;margin:0}`. |
+| `scripts/reference/fcn-hydrograph.reference.ts` | Pure-TS port of the page-2 hydrograph chart (J2's `buildHydrographDatasource` + `buildFieldSheetHydrographOptions`, print-mode axis logic from `Hydrograph.tsx`), rendered via ECharts SSR (`renderToSVGString`) at 1110×456 px = the mockup's 555×228 pt chart box @2x, embedded as an accessible figure image. No network/clock/random: fixture runs pin `visitYear` to the fixture `printedAt` year. |
 | `scripts/ada/pdfua_post.py` | Post-pass: wraps leftover depth-0 decorative paint ops in `/Artifact <</Type/Pagination>>`, relabels nonstandard struct types (e.g. Chrome's `/Strong` → `/P`), injects XMP with `dc:title` + `pdfuaid:part=1`. Idempotent. |
 
 ## Prerequisites

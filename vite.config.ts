@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react'
 import tsconfigPaths from 'vite-tsconfig-paths'
 import { sentryVitePlugin } from '@sentry/vite-plugin'
 import tailwindcss from '@tailwindcss/vite'
+import wasm from 'vite-plugin-wasm'
 import { writeFileSync } from 'fs'
 import { resolve } from 'path'
 
@@ -16,23 +17,18 @@ export default defineConfig(({ mode }) => {
   return {
     build: {
       sourcemap: enableSourceMap,
+      target: 'esnext',
       rollupOptions: {
         output: {
-          // Let Rollup decide chunking. Manually forcing chunk boundaries can
-          // lead to subtle ESM execution order issues and duplicate React
-          // module graphs (which often manifests as hooks being undefined).
         },
       },
     },
     base: env.VITE_BASE_URL,
     resolve: {
-      // Prevent duplicate copies of React sneaking in via dependency subtrees.
       dedupe: ['react', 'react-dom', 'scheduler', 'use-sync-external-store'],
     },
     plugins: [
-      // Write dist/version.json at the end of each build so polling clients can
-      // detect that a new version has been deployed. We write to dist/ only so
-      // public/version.json (the dev placeholder) is never modified locally.
+      wasm(),
       {
         name: 'write-version-json',
         closeBundle() {
@@ -67,9 +63,6 @@ export default defineConfig(({ mode }) => {
     },
     server: {
       host: '0.0.0.0',
-      // 5173 by default because the Authentik redirect URI is registered
-      // against it; override with PORT when that instance is already taken
-      // (e.g. a second dev server on the same checkout).
       port: Number(process.env.PORT) || 5173,
       proxy: {
         '/api': {
@@ -85,8 +78,6 @@ export default defineConfig(({ mode }) => {
       environment: 'node',
       setupFiles: ['./src/test/setup.ts'],
       css: true,
-      // Don't scan checkout copies inside agent worktrees (.claude/worktrees/…)
-      // — their stale duplicates otherwise fail local runs.
       exclude: ['**/node_modules/**', '**/dist/**', '**/.claude/**'],
       coverage: {
         provider: 'v8',
