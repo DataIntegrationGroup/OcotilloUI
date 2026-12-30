@@ -127,14 +127,18 @@ describe('chart series and year span from field events only', () => {
         { id: 2, date: '2026-09-20T17:00:00.000Z', depth: 9 },
       ]),
     ]
-    const model = buildWellCompilationModel({ well, fieldEvents: events })
+    const model = buildWellCompilationModel({
+      well,
+      fieldEvents: events,
+      visitYear: 2026,
+    })
     expect(model.rows.map((row) => row.id)).toEqual([2, 1])
-    expect(model.yearSpan).toBe('2019\u20132026')
+    expect(model.yearSpan).toBe('2019\u20132027')
     expect(model.chartSeries).toHaveLength(1)
     expect(
       (model.chartSeries[0] as any).data.map((point: any) => point.result)
     ).toEqual([12, 9])
-    expect(yearSpanOf(model.rows)).toBe('2019\u20132026')
+    expect(yearSpanOf(model.rows, 2026)).toBe('2019\u20132027')
   })
 
   it('keeps the printed row cap separate from chart history', () => {
@@ -161,16 +165,19 @@ describe('chart series and year span from field events only', () => {
       sensorDeployments: [],
       sampleMethodsBySampleId: {},
       includeConfidentialContacts: false,
+      printedAt: new Date('2026-12-09T12:00:00Z'),
     })
     expect(model.rows).toHaveLength(12)
     expect(sheet.readings).toHaveLength(READINGS_ROW_LIMIT)
-    expect(sheet.yearSpan).toBe('2015\u20132026')
+    expect(sheet.yearSpan).toBe('2015\u20132027')
     expect((model.chartSeries[0] as any).data).toHaveLength(12)
   })
 })
 
 describe('fetchWellCompilationData has no history query', () => {
   it('fetches details once and builds the model without observation history list calls', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-09T12:00:00Z'))
     const custom = vi.fn(async () => ({
       data: {
         well: { id: 42, name: 'WL-0042' },
@@ -196,7 +203,8 @@ describe('fetchWellCompilationData has no history query', () => {
     })
     expect(getList).not.toHaveBeenCalled()
     expect(result.model.rows.map((row) => row.id)).toEqual([2])
-    expect(result.model.yearSpan).toBe('2025\u20132025')
+    expect(result.model.yearSpan).toBe('2025\u20132026')
+    vi.useRealTimers()
   })
 
   it('throws when the provider has no custom method', async () => {

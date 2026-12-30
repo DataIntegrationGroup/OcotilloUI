@@ -184,11 +184,21 @@ export const splitSiteNote = (content?: string | null) => {
 }
 
 export const yearSpanOf = (
-  observations: readonly Partial<IObservation>[]
+  observations: readonly Partial<IObservation>[],
+  visitYear?: number
 ): string => {
   const years = observations
     .filter((o) => o.observation_datetime != null)
     .map((o) => new Date(o.observation_datetime!).getFullYear())
     .filter((y) => !Number.isNaN(y))
-  return years.length ? `${Math.min(...years)}–${Math.max(...years)}` : ''
+  if (!years.length) return ''
+  const firstYear = Math.min(...years)
+  const lastYear = Math.max(...years)
+  const visit =
+    visitYear != null && Number.isFinite(visitYear) ? visitYear : lastYear
+  // Title end matches the chart frame (Hydrograph frameEndYear): the band
+  // after the current/visit year, plus one more year when the visit year
+  // already holds a reading.
+  const frameEndYear = Math.max(lastYear + 2, visit + 1)
+  return `${firstYear}–${frameEndYear - 1}`
 }

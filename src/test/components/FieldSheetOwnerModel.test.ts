@@ -46,12 +46,15 @@ const wl = (date: string, depth: number | null, status = 'Water level not affect
   })
 
 describe('yearSpanOf / yearSpan (full history vs override)', () => {
-  it('spans the full ordered history, not just the printed window', () => {
+  it('spans the full ordered history through the chart frame year band', () => {
     const rows = Array.from({ length: 12 }, (_, i) => wl(`${2015 + i}-06-15`, 10 + i))
-    const m = model({ observations: rows })
+    const m = model({
+      observations: rows,
+      printedAt: new Date('2026-12-09T12:00:00Z'),
+    })
     expect(m.readings).toHaveLength(READINGS_ROW_LIMIT)
-    expect(m.yearSpan).toBe('2015\u20132026')
-    expect(yearSpanOf(rows)).toBe('2015\u20132026')
+    expect(m.yearSpan).toBe('2015\u20132027')
+    expect(yearSpanOf(rows, 2026)).toBe('2015\u20132027')
   })
 
   it('lets a supplied yearSpan override the computed span', () => {
@@ -62,7 +65,8 @@ describe('yearSpanOf / yearSpan (full history vs override)', () => {
   it('returns an empty span for no observations; single year prints one range', () => {
     expect(model().yearSpan).toBe('')
     expect(yearSpanOf([])).toBe('')
-    expect(yearSpanOf([reading('2024-01-10', {})])).toBe('2024\u20132024')
+    expect(yearSpanOf([reading('2024-01-10', {})], 2024)).toBe('2024\u20132025')
+    expect(yearSpanOf([reading('2024-01-10', {})], 2026)).toBe('2024\u20132026')
   })
 
   it('drops chemistry-only and undated rows from the span', () => {
@@ -71,8 +75,13 @@ describe('yearSpanOf / yearSpan (full history vs override)', () => {
       { depth_to_water_bgs: 5.5 },
       wl('2021-03-04', 12.25),
     ]
-    expect(model({ observations: rows }).yearSpan).toBe('2021\u20132021')
-    expect(yearSpanOf([rows[2]!])).toBe('2021\u20132021')
+    expect(
+      model({
+        observations: rows,
+        printedAt: new Date('2026-12-09T12:00:00Z'),
+      }).yearSpan
+    ).toBe('2021\u20132026')
+    expect(yearSpanOf([rows[2]!], 2026)).toBe('2021\u20132026')
   })
 })
 

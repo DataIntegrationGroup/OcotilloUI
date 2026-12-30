@@ -145,7 +145,7 @@ describe('useWellCompilationData shared snapshot', () => {
     expect(result.current.well?.name).toBe('WL-0042')
     expect(result.current.rows.map((row) => row.id)).toEqual([11, 10])
     expect(result.current.rows[0]?.depth_to_water_bgs).toBe(8)
-    expect(result.current.yearSpan).toBe('2024\u20132026')
+    expect(result.current.yearSpan).toBe('2024\u20132027')
     expect(result.current.chartSeries).toHaveLength(1)
     expect(
       (result.current.chartSeries[0] as any).data.map((p: any) => p.result)

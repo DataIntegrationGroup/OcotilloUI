@@ -162,7 +162,7 @@ export const buildFieldSheetModel = ({
     fieldStaff: staffContact
       ? { name: text(staffContact.name), mobile: mobileOf(staffContact) }
       : undefined,
-    yearSpan: historyYearSpan ?? yearSpanOf(ordered),
+    yearSpan: historyYearSpan ?? yearSpanOf(ordered, printedAt.getFullYear()),
   }
 }
 
