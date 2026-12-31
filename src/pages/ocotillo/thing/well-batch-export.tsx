@@ -1012,6 +1012,11 @@ export const WellBatchExport = () => {
                             : chip.status === 'load_failed'
                               ? 'warning.main'
                               : 'primary.main',
+                        '& .MuiChip-deleteIcon': {
+                          color: 'inherit',
+                          opacity: 0.55,
+                          '&:hover': { color: 'inherit', opacity: 1 },
+                        },
                       }}
                     />
                   ))}
